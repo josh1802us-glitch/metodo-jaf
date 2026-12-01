@@ -109,7 +109,10 @@ function api(fn){ var args = [].slice.call(arguments, 1);
 }
 function toast(t, ms){ var e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.appendChild(e); setTimeout(function(){ e.remove(); }, ms || 2600); }
 function vib(p){ try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
-function wa(text){ var n = S.d && S.d.config.whatsapp; return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '#'; }
+function wa(text){ var c = S.d && S.d.config || {}; if (c.grupo) return c.grupo; var n = c.whatsapp; return n ? 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '') : '#'; }
+// Al grupo no se le puede pasar el texto: se copia para que el asesorado solo tenga que pegarlo
+function waClick(text){ var c = S.d && S.d.config || {}; if (!c.grupo || !text) return true;
+  try { navigator.clipboard.writeText(text); toast('Abriendo el grupo… escribe: “' + text + '” (ya está copiado)', 4000); } catch (e) {} return true; }
 
 /* Caritas */
 function face(level, color, opts){
@@ -415,7 +418,7 @@ function vMedidas(){
   var h = '<div class="top"><button class="ibtn" aria-label="Volver" onclick="S.view=null;render()">' + ICONS.back + '</button><span class="muted" style="font-weight:700">' + esc(m.semana) + '</span><span style="width:44px"></span></div><div class="pad">';
   h += '<h1 style="font-size:30px">FOTOS Y MEDIDAS</h1>';
   h += '<div class="lbl">1 · TUS FOTOS</div><div class="card" style="font-size:13px;line-height:1.6">Frente, perfil izquierdo, perfil derecho y espalda.<br><b style="color:var(--am)">Misma luz · misma distancia · misma pose · sin bombeo · fondo neutro.</b>' + (s.eval ? '<br>En ropa interior o bañador, a ser posible en ayunas.' : '') + '</div>' +
-    '<a class="btn" href="' + wa('Mis fotos · ' + bonito(m.semana)) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;background:#25D366;color:#000">ENVIAR MIS FOTOS POR WHATSAPP</a>';
+    '<a class="btn" href="' + wa('Mis fotos · ' + bonito(m.semana)) + '" onclick="return waClick(this.dataset.t)" data-t="' + esc('Mis fotos · ' + bonito(m.semana)) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;background:#25D366;color:#000">ENVIAR MIS FOTOS POR WHATSAPP</a>';
   h += '<div class="lbl">2 · TUS PERÍMETROS (CM)</div><div class="muted" style="margin:-4px 0 8px">Mídete en ayunas, con la cinta sin apretar. Deja en blanco lo que no puedas medir.</div>';
   m.campos.forEach(function(c){
     h += '<div class="row" style="padding:6px 0;border-bottom:1px solid #1f1f1f"><div class="grow" style="font-size:14px">' + esc(bonito(c.nombre)) + '</div><input class="in" id="m' + c.fila + '" inputmode="decimal" placeholder="cm" value="' + esc(c.valor) + '" style="width:96px;height:44px;font-size:17px"></div>';
@@ -541,7 +544,7 @@ function vEj(){
   h += '<div class="pad"><div class="row" style="margin-bottom:12px">' +
     (e.video ? '<a href="' + esc(e.video) + '" target="_blank" rel="noopener" aria-label="Ver video" class="ibtn" style="width:56px;height:56px;border-radius:28px;background:var(--az);border:3px solid var(--am);color:var(--am)">' + ICONS.play + '</a>' : '') +
     '<div class="grow"><div style="font-weight:800;font-size:17px;line-height:1.25">' + esc(e.nombre) + '</div>' + (e.grupo ? '<span class="tag y">' + e.grupo.tipo + ' · ' + (e.grupo.pos + 1) + '</span>' : '') + '</div></div>';
-  if (e.grabar) h += '<a href="' + wa('Video de ' + e.nombre) + '" target="_blank" rel="noopener" class="ex" style="background:var(--ro);border-color:var(--ro);text-decoration:none"><div class="grow"><b style="font-size:14px">Graba tu última serie</b><div style="font-size:12px;opacity:.9">Tu coach quiere ver tu técnica · mándala por WhatsApp</div></div>›</a>';
+  if (e.grabar) h += '<a href="' + wa('Video de ' + e.nombre) + '" onclick="return waClick(this.dataset.t)" data-t="' + esc('Video de ' + e.nombre) + '" target="_blank" rel="noopener" class="ex" style="background:var(--ro);border-color:var(--ro);text-decoration:none"><div class="grow"><b style="font-size:14px">Graba tu última serie</b><div style="font-size:12px;opacity:.9">Tu coach quiere ver tu técnica · mándala por WhatsApp</div></div>›</a>';
   if (e.anot && !/^(BI|TRI)$/i.test(e.anot)) h += '<div class="card" style="font-size:13px;margin-bottom:10px"><b style="color:var(--am);font-size:11px;letter-spacing:1px">NOTA DE TU COACH</b><br>' + esc(e.anot) + '</div>';
   h += '<div style="text-align:right;margin:-4px 0 8px"><button onclick="descanso(descEj())" style="background:var(--az);color:#fff;border:1px solid #4a6a99;border-radius:16px;height:32px;padding:0 12px;font-weight:800;font-size:12px">⏱ DESCANSO ' + mmss(e.pausa || DESC) + '</button></div>';
   h += '<div class="set" style="font-size:11px;font-weight:800;color:var(--gr);margin-bottom:6px"><span>SERIE</span><span style="text-align:center">REPS</span><span style="text-align:center">KG / LBS</span><span style="text-align:center">RPE</span></div>';
