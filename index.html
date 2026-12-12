@@ -902,12 +902,30 @@ function sigPreg(){
 }
 
 /* ---------- Recursos ---------- */
+// Guía con fotos: en Recursos se ponen varios enlaces (Drive) separados por coma; se ven dentro de la app
+function fotosDe(t){ return (String(t || '').match(/https?:\/\/[^\s,]+/g) || []).map(function(u){
+  var m = u.match(/(?:\/d\/|[?&]id=)([-\w]{20,})/); return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w900' : u; }); }
+function verFotos(i){
+  var r = S.d.recursos[i], F = fotosDe(r.enlace), N = F.length === 4 ? ['Frente', 'Perfil derecho', 'Perfil izquierdo', 'Espalda'] : null;
+  var d = document.createElement('div'); d.id = 'galeria';
+  d.style.cssText = 'position:fixed;inset:0;z-index:60;background:#000;overflow-y:auto;-webkit-overflow-scrolling:touch';
+  d.innerHTML = '<div style="max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 40px)">' +
+    '<div class="row" style="justify-content:space-between;align-items:center"><h1 style="font-size:24px;margin:0">' + esc(r.nombre).toUpperCase() + '</h1>' +
+    '<button class="ibtn" aria-label="Cerrar" onclick="document.getElementById(\'galeria\').remove()" style="font-size:22px">×</button></div>' +
+    '<div class="card" style="margin-top:12px;font-size:13px;line-height:1.6">Siempre igual para poder comparar: <b style="color:var(--am)">misma luz · misma distancia · misma pose · sin bombeo · fondo neutro</b>. Cuerpo entero, de pies a cabeza.</div>' +
+    F.map(function(u, k){ return '<div class="lbl" style="margin-top:18px">' + (N ? (k + 1) + ' · ' + N[k].toUpperCase() : 'FOTO ' + (k + 1)) + '</div>' +
+      '<img src="' + esc(u) + '" alt="' + (N ? N[k] : 'Foto ' + (k + 1)) + '" loading="lazy" style="width:100%;border-radius:16px;display:block;background:#141414;min-height:200px">'; }).join('') +
+    '<button class="btn y" style="margin-top:22px" onclick="document.getElementById(\'galeria\').remove()">ENTENDIDO</button></div>';
+  document.body.appendChild(d);
+}
 function vRecursos(){
   var R = S.d.recursos, h = '<div class="top"><button class="ibtn" onclick="go(\'inicio\')">' + ICONS.back + '</button><h1 style="font-size:26px">RECURSOS</h1><span style="width:44px"></span></div><div class="pad">';
-  var grupos = [['Video','VIDEOS'],['Documento','DOCUMENTOS'],['Herramienta','HERRAMIENTAS'],['Pestaña','EN LA APP']];
+  var grupos = [['Video','VIDEOS'],['Fotos','GUÍAS CON FOTOS'],['Documento','DOCUMENTOS'],['Herramienta','HERRAMIENTAS'],['Pestaña','EN LA APP']];
   grupos.forEach(function(g){
     var L = R.filter(function(r){ return r.tipo === g[0]; }); if (!L.length) return;
     h += '<div class="lbl">' + g[1] + '</div>' + L.map(function(r){
+      var fts = fotosDe(r.enlace);
+      if (fts.length > 1 || g[0] === 'Fotos') return '<button class="ex" onclick="verFotos(' + R.indexOf(r) + ')"><div class="ic" style="width:36px;height:36px">' + ICONS.cam + '</div><div class="grow nm">' + esc(r.nombre) + '</div>›</button>';
       if (/^app:/i.test(r.enlace)) { var dest = r.enlace.slice(4).toLowerCase(); var tab = dest.indexOf('seguimiento') >= 0 ? 'progreso' : 'dieta'; return '<button class="ex" onclick="go(\'' + tab + '\'' + (tab === 'progreso' ? ',{ci:true}' : '') + ')"><div class="grow nm">' + esc(r.nombre) + '</div>›</button>'; }
       return '<a class="ex" style="text-decoration:none" href="' + esc(r.enlace) + '" target="_blank" rel="noopener">' + (g[0] === 'Video' ? '<div class="ic" style="width:36px;height:36px">' + ICONS.play + '</div>' : '') + '<div class="grow nm">' + esc(r.nombre) + '</div>›</a>';
     }).join('');
