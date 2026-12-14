@@ -251,12 +251,17 @@ function pedir(a, accion){
   var grabList = [];
   if (accion === 'Crear semana') {
     var r = S.res[a.id], hoja = r && r.semana && r.semana.hoja;
-    (hoja ? api('coachSemana', S.token, a.id, a.id, hoja) : Promise.reject(new Error('Sin semana actual'))).then(function(x){
+    var nAct = hoja ? +(String(hoja).match(/\d+/) || [0])[0] : 0;
+    var pPrev = nAct > 1 ? api('coachSemana', S.token, a.id, a.id, 'Semana ' + (nAct - 1)).catch(function(){ return null; }) : Promise.resolve(null);
+    (hoja ? Promise.all([api('coachSemana', S.token, a.id, a.id, hoja), pPrev]) : Promise.reject(new Error('Sin semana actual'))).then(function(res){
+      var x = res[0], mp = res[1] ? mapaGrabar(res[1]) : null, mx = mapaGrabar(x);
       var g = $('grab'); if (!g) return;
-      var hh = '<p class="lbl" style="margin-top:4px">🎥 Videos a grabar la nueva semana</p><div style="max-height:34vh;overflow:auto;margin-bottom:10px">';
-      x.dias.forEach(function(d){ hh += '<div class="muted" style="font-weight:800;margin:8px 0 2px">Día ' + d.n + '</div>';
-        d.ejercicios.forEach(function(e){ var i = grabList.length; grabList.push({ dia: d.n, nombre: e.nombre });
-          hh += '<label class="row" style="font-size:14px;padding:5px 0"><input type="checkbox" data-g="' + i + '" ' + (e.grabar ? 'checked' : '') + ' style="width:20px;height:20px;flex-shrink:0"><span class="grow">' + esc(e.nombre) + '</span></label>'; }); });
+      var hh = '<p class="lbl" style="margin-top:4px">🎥 Videos a grabar la nueva semana</p><div style="max-height:34vh;overflow:auto;margin-bottom:10px"><table><tr><th>Ejercicio</th>' + (mp ? '<th style="text-align:center">' + esc(corto(res[1].hoja)) + '</th>' : '') + '<th style="text-align:center">' + esc(corto(x.hoja)) + '</th><th style="text-align:center">Nueva</th></tr>';
+      x.dias.forEach(function(d){ hh += '<tr><td colspan="4" class="muted" style="font-weight:800;padding-top:10px">Día ' + d.n + '</td></tr>';
+        d.ejercicios.forEach(function(e){ var i = grabList.length, k = d.n + '|' + e.nombre.toLowerCase().trim(); grabList.push({ dia: d.n, nombre: e.nombre });
+          hh += '<tr><td style="font-size:12px">' + esc(e.nombre.split(' - ')[0]) + '</td>' + (mp ? '<td style="text-align:center">' + (mp[k] ? '<span class="am">Sí</span>' : '<span class="muted">—</span>') + '</td>' : '') +
+            '<td style="text-align:center">' + (mx[k] ? '<span class="am">Sí</span>' : '<span class="muted">—</span>') + '</td><td style="text-align:center"><input type="checkbox" data-g="' + i + '" ' + (e.grabar ? 'checked' : '') + ' style="width:20px;height:20px"></td></tr>'; }); });
+      hh += '</table>';
       g.innerHTML = hh + '</div><p class="muted" style="font-size:12px;margin-top:0">Marcados según la semana ' + esc(x.hoja.replace(/Semana\s*/i, '')) + '. Cámbialos si quieres.</p>';
     }).catch(function(){ var g = $('grab'); if (g) g.innerHTML = '<p class="muted">No pude cargar los ejercicios; escribe en la nota qué tiene que grabar.</p>'; });
   }
@@ -336,6 +341,22 @@ function verSemana(bi, hoja){
   var d = S.ficha.d, b = d.bloques[bi]; S.sem = { bi: bi, hoja: hoja, data: null }; render();
   api('coachSemana', S.token, S.ficha.a.id, b.id, hoja).then(function(x){ if (S.sem && S.sem.hoja === hoja && S.sem.bi === bi) { S.sem.data = x; render(); } })
     .catch(function(e){ if (S.sem) { S.sem.err = errMsg(e); render(); } });
+  // Semana anterior del mismo bloque, para la tabla de videos
+  var i = b.semanas.map(function(x){ return x.hoja; }).indexOf(hoja), ant = i > 0 ? b.semanas[i - 1].hoja : null;
+  if (ant && !/EVALUACI/i.test(ant)) api('coachSemana', S.token, S.ficha.a.id, b.id, ant).then(function(x){ if (S.sem && S.sem.hoja === hoja && S.sem.bi === bi) { S.sem.prev = x; render(); } }).catch(function(){});
+}
+// { 'día|ejercicio': true } de los ejercicios marcados para grabar en una semana
+function mapaGrabar(data){ var m = {}; (data ? data.dias : []).forEach(function(d){ d.ejercicios.forEach(function(e){ if (e.grabar) m[d.n + '|' + e.nombre.toLowerCase().trim()] = true; }); }); return m; }
+function corto(h){ return /EVALUACI/i.test(h) ? 'Eval' : String(h).replace(/Semana\s*/i, 'S'); }
+function tablaVideos(data, prev, editable){
+  var mp = prev ? mapaGrabar(prev) : null, h = '<div class="card"><b>🎥 Videos pedidos</b><table style="margin-top:6px"><tr><th>Ejercicio</th>' + (prev ? '<th style="text-align:center">' + esc(corto(prev.hoja)) + '</th>' : '') + '<th style="text-align:center">' + esc(corto(data.hoja)) + '</th></tr>';
+  data.dias.forEach(function(d, di){
+    h += '<tr><td colspan="3" class="muted" style="font-weight:800;padding-top:10px">Día ' + d.n + '</td></tr>';
+    d.ejercicios.forEach(function(e, ei){ var k = d.n + '|' + e.nombre.toLowerCase().trim();
+      h += '<tr><td style="font-size:12px">' + esc(e.nombre.split(' - ')[0]) + '</td>' + (prev ? '<td style="text-align:center">' + (mp[k] ? '<span class="am">Sí</span>' : '<span class="muted">—</span>') + '</td>' : '') +
+        '<td style="text-align:center">' + (editable ? '<button class="btn s ' + (e.grabar ? 'y' : '') + '" style="height:28px;padding:0 10px" onclick="toggleGrabar(' + di + ',' + ei + ')">' + (e.grabar ? 'Sí' : 'No') + '</button>' : (e.grabar ? '<span class="am">Sí</span>' : '<span class="muted">—</span>')) + '</td></tr>'; });
+  });
+  return h + '</table>' + (prev ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">No hay semana anterior en este bloque para comparar.</p>') + '</div>';
 }
 function toggleGrabar(di, ei){
   var e = S.sem.data.dias[di].ejercicios[ei], nuevo = !e.grabar, hoja = S.sem.hoja;
@@ -357,7 +378,8 @@ function vEntreno(d){
   h += '<p class="muted" style="font-size:12px">Pauta → <b style="color:#fff">lo que hizo</b>. Color del RPE: <span class="ok">igual o menos</span> · <span class="am">+0.5–1</span> · <span class="no">+1.5 o más</span>. ✍️ = escrito a mano en la hoja.</p>';
   if (!sem.data.dias.length) h += '<div class="card muted">Esta semana no tiene ejercicios.</div>';
   var puedeGrabar = !!b.actual && /^(Semana\s+\d+|SEMANA DE EVALUACI)/i.test(sem.hoja);
-  if (puedeGrabar) h += '<p class="muted" style="font-size:12px;margin-top:-4px">Toca 🎥 para marcar qué ejercicio tiene que grabar (se guarda en su hoja y lo ve en su app).</p>';
+  if (puedeGrabar) h += '<p class="muted" style="font-size:12px;margin-top:-4px">Toca Sí/No para marcar qué ejercicio tiene que grabar (se guarda en su hoja y lo ve en su app).</p>';
+  if (sem.data.dias.length) h += tablaVideos(sem.data, sem.prev, puedeGrabar);
   sem.data.dias.forEach(function(x, di){
     var hechas = 0, tot = 0; x.ejercicios.forEach(function(e){ e.series.forEach(function(s){ tot++; if (s.hecho) hechas++; }); });
     h += '<div class="card"><div class="row"><b class="grow" style="font-size:16px">Día ' + x.n + '</b><span class="tag ' + (hechas && hechas >= tot ? 'ok' : hechas ? 'am' : '') + '">' + hechas + '/' + tot + '</span></div>';
