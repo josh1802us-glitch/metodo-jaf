@@ -280,7 +280,7 @@ function abrir(id, tab){
   var a = S.lista.asesorados.find(function(x){ return x.id === id; });
   S.ficha = { a: a, d: null, prog: null, fotos: null }; S.fTab = tab || 'resumen'; S.sem = null; window.scrollTo(0, 0); render();
   try { history.pushState({ f: id }, ''); } catch (e) {}
-  if (S.fTab === 'fotos' || S.fTab === 'progreso') fTab(S.fTab);
+  if (S.fTab === 'fotos' || S.fTab === 'progreso' || S.fTab === 'prog') fTab(S.fTab);
   api('coachFicha', S.token, id).then(function(d){ if (!S.ficha || S.ficha.a.id !== id) return; S.ficha.d = d; S.res[id] = d.resumen; render(); if (S.fTab === 'entreno') semanaPorDefecto(); })
     .catch(function(e){ if (S.ficha) { S.ficha.err = errMsg(e); render(); } });
 }
@@ -288,6 +288,7 @@ function cerrar(){ S.ficha = null; render(); }
 window.onpopstate = function(){ if (S.ficha) cerrar(); };
 function fTab(t){ S.fTab = t; render();
   if (t === 'entreno' && !S.sem) semanaPorDefecto();
+  if (t === 'prog' && !S.ficha.pg) cargarProg();
   if (t === 'progreso' && !S.ficha.prog) api('coachProgreso', S.token, S.ficha.a.id).then(function(p){ S.ficha.prog = p; render(); }).catch(function(e){ S.ficha.prog = { error: errMsg(e) }; render(); });
   if (t === 'fotos' && !S.ficha.fotos) api('coachFotos', S.token, S.ficha.a.id).then(function(f){ S.ficha.fotos = f; S.ficha.cmp = { a: 0, b: f.length - 1, pose: 'frente' }; render(); }).catch(function(e){ S.ficha.fotos = { error: errMsg(e) }; render(); });
 }
@@ -296,11 +297,12 @@ function vFicha(){
   var h = '<div class="top"><button class="ibtn" onclick="history.back()">‹</button><div class="grow"><div class="h1" style="font-size:24px">' + esc(nombreCorto(a.nombre)) + '</div><div class="muted" style="font-size:12px">' + esc(a.estado) + ' · renueva ' + fcorta(a.renov) + '</div></div>' +
     (a.whatsapp ? '<a class="ibtn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:#25D366;border:none" target="_blank" href="' + esc(wa(a, 'Hola ' + nombreCorto(a.nombre).split(' ')[0] + ', ')) + '">💬</a>' : '') +
     '<a class="ibtn" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" href="https://docs.google.com/spreadsheets/d/' + esc(a.id) + '/edit">📄</a></div>';
-  h += '<div class="tabs">' + [['resumen','Resumen'],['entreno','Entreno'],['progreso','Progreso'],['nutricion','Nutrición'],['fotos','Fotos']].map(function(t){ return '<button class="' + (S.fTab === t[0] ? 'on' : '') + '" onclick="fTab(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div><div class="pad">';
+  h += '<div class="tabs">' + [['resumen','Resumen'],['entreno','Entreno'],['prog','Programación'],['progreso','Progreso'],['nutricion','Nutrición'],['fotos','Fotos']].map(function(t){ return '<button class="' + (S.fTab === t[0] ? 'on' : '') + '" onclick="fTab(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div><div class="pad">';
   if (F.err) return h + '<p class="no">' + esc(F.err) + '</p><button class="btn y w" onclick="abrir(\'' + a.id + '\',\'' + S.fTab + '\')">REINTENTAR</button></div>';
-  if (!d && S.fTab !== 'progreso' && S.fTab !== 'fotos') return h + '<div class="spin"></div></div>';
+  if (!d && S.fTab !== 'progreso' && S.fTab !== 'fotos' && S.fTab !== 'prog') return h + '<div class="spin"></div></div>';
   if (S.fTab === 'resumen') h += vResumen(d);
   if (S.fTab === 'entreno') h += vEntreno(d);
+  if (S.fTab === 'prog') h += vProg();
   if (S.fTab === 'progreso') h += vProgreso();
   if (S.fTab === 'nutricion') h += vNutri(d);
   if (S.fTab === 'fotos') h += vFotos();
@@ -396,6 +398,68 @@ function vEntreno(d){
     h += '</div>';
   });
   return h;
+}
+
+/* Programación: lo que usa el Índice para crear las semanas */
+S.ejCache = {};
+function cargarProg(){ var id = S.ficha.a.id;
+  api('coachProg', S.token, id, !S.ejCache[id]).then(function(p){ if (!S.ficha || S.ficha.a.id !== id) return; if (p.ejercicios) S.ejCache[id] = p.ejercicios; S.ficha.pg = p; render(); })
+    .catch(function(e){ if (S.ficha) { S.ficha.pg = { error: errMsg(e) }; render(); } }); }
+function resumenFila(f){ return [f.series ? f.series + ' series' : '', f.repes ? f.repes + ' reps' : '', f.rpe ? 'RPE ' + f.rpe : '', f.tecnica || '', f.pausa ? f.pausa + ' s' : '', f.if_ ? 'IF ' + String(f.if_).replace(/(\d+[.,]\d).*/, '$1') : ''].filter(Boolean).join(' · '); }
+function vProg(){
+  var P = S.ficha.pg, h = '';
+  if (!P) return '<div class="spin"></div>';
+  if (P.error) return '<p class="no">' + esc(P.error) + '</p>';
+  h += '<p class="muted" style="font-size:12px;margin-top:4px">Lo que cambies aquí se escribe en su pestaña <b>Programación</b>. El IF, el estímulo y el tiempo los recalcula el Índice: queda en Pendientes y lo paso yo antes de crear la semana.</p>';
+  if (P.pendiente) h += '<div class="card" style="border-color:#3a330f"><span class="am" style="font-weight:800">⏳ Pendiente de pasar por el Índice</span></div>';
+  P.dias.forEach(function(d, di){
+    var usadas = d.filas.filter(function(f){ return f.ejercicio; }), libre = d.filas.find(function(f){ return !f.ejercicio; });
+    h += '<div class="card"><div class="row"><b class="grow" style="font-size:16px">Día ' + d.n + '</b><span class="muted" style="font-size:12px">' + esc(d.tiempo || '') + (d.ifTotal ? ' · IF ' + esc(String(d.ifTotal).replace(/(\d+[.,]\d).*/, '$1')) : '') + '</span></div>';
+    usadas.forEach(function(f){ var fi = d.filas.indexOf(f);
+      h += '<div onclick="editProg(' + di + ',' + fi + ')" style="padding:10px 0;border-bottom:1px solid #222;cursor:pointer"><div class="row"><span class="muted" style="width:18px">' + f.n + '</span><b class="grow" style="font-size:14px">' + esc(f.ejercicio) + '</b><span class="muted">✏️</span></div>' +
+        '<div class="muted" style="font-size:12px;margin:3px 0 0 28px">' + esc(resumenFila(f)) + '</div></div>'; });
+    if (!usadas.length) h += '<p class="muted">Sin ejercicios.</p>';
+    if (libre) h += '<button class="btn s" style="margin-top:10px" onclick="editProg(' + di + ',' + d.filas.indexOf(libre) + ')">+ Añadir ejercicio</button>';
+    h += '</div>';
+  });
+  var r = S.res[S.ficha.a.id];
+  if (r && r.semana && !r.semana.eval) h += '<button class="btn y w" style="margin-top:6px" onclick="pedirF(\'Crear semana\')">Crear Semana ' + (r.semana.n + 1) + ' con esta programación</button>';
+  return h;
+}
+function sinTilde(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function editProg(di, fi){
+  var P = S.ficha.pg, f = P.dias[di].filas[fi], lista = S.ejCache[S.ficha.a.id] || [];
+  var tm = String(f.tecnica || '').match(/^(\d) (.+)$/) || [];
+  var m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = '<div class="sheet" style="max-height:92vh;overflow:auto"><p class="h1" style="font-size:22px">Día ' + P.dias[di].n + ' · ejercicio ' + f.n + '</p>' +
+    '<p class="lbl">Ejercicio</p><input id="pe" placeholder="Busca: sentadilla, jalón…" value="' + esc(f.ejercicio) + '" autocomplete="off"><div id="pel" style="max-height:28vh;overflow:auto"></div>' +
+    '<div class="row" style="margin-top:4px"><div class="grow"><p class="lbl">Series</p><input id="ps" type="number" inputmode="numeric" min="1" max="10" value="' + esc(f.series) + '"></div><div class="grow"><p class="lbl">Repes</p><input id="pr" placeholder="8-12" value="' + esc(f.repes) + '"></div></div>' +
+    '<p class="lbl">RPE (series x RPE)</p><input id="pp" placeholder="2x8 1x9" value="' + esc(f.rpe) + '"><div id="pph" class="muted" style="font-size:12px;margin-top:4px"></div>' +
+    '<div class="row"><div style="flex:2"><p class="lbl">Técnica</p><select id="pt"><option value="">Ninguna</option>' + P.tecnicas.map(function(t){ return '<option' + (tm[2] === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="grow"><p class="lbl">En series</p><input id="ptn" type="number" inputmode="numeric" min="1" max="9" value="' + esc(tm[1] || 1) + '"></div></div>' +
+    '<p class="lbl">Pausa (segundos)</p><input id="pa" type="number" inputmode="numeric" placeholder="120" value="' + esc(f.pausa) + '">' +
+    '<p id="perr" class="no" style="min-height:18px;margin:10px 0 0"></p>' +
+    '<div class="row" style="margin-top:10px">' + (f.ejercicio ? '<button class="btn" id="pq" style="color:#ff8a87">Quitar</button>' : '') + '<button class="btn grow" id="px">Cancelar</button><button class="btn y grow" id="pg">Guardar</button></div></div>';
+  document.body.appendChild(m);
+  var buscar = function(){ var q = sinTilde($('pe').value).split(/\s+/).filter(Boolean), out = [];
+    if (q.length && lista.indexOf($('pe').value) < 0) for (var i = 0; i < lista.length && out.length < 12; i++) { var n = sinTilde(lista[i]); if (q.every(function(w){ return n.indexOf(w) >= 0; })) out.push(lista[i]); }
+    $('pel').innerHTML = out.map(function(x){ return '<div class="pick" style="padding:9px 4px;border-bottom:1px solid #222;font-size:14px;cursor:pointer">' + esc(x) + '</div>'; }).join('') || (q.length && lista.indexOf($('pe').value) < 0 ? '<p class="muted" style="font-size:12px">Sin resultados en "Ejercicios disponibles".</p>' : '');
+    [].forEach.call($('pel').querySelectorAll('.pick'), function(d){ d.onclick = function(){ $('pe').value = d.textContent; $('pel').innerHTML = ''; }; }); };
+  var ayudaRpe = function(){ var t = $('pp').value.trim(), s = 0, ok = /^(\d+x(10|[0-9]))( \d+x(10|[0-9]))*$/.test(t.replace(/\s+/g, ' ')); if (ok) t.split(/\s+/).forEach(function(p){ s += +p.split('x')[0]; });
+    $('pph').textContent = ok ? 'Suma ' + s + ' series' + (+$('ps').value && s !== +$('ps').value ? ' — no coincide con las series' : ' ✓') : 'Ejemplo: 2x8 1x9 = 2 series a RPE 8 y 1 a RPE 9'; };
+  $('pe').oninput = buscar; $('pp').oninput = ayudaRpe; $('ps').oninput = ayudaRpe; ayudaRpe();
+  m.onclick = function(e){ if (e.target === m) m.remove(); };
+  $('px').onclick = function(){ m.remove(); };
+  var enviar = function(datos, btn){ btn.disabled = true; $('perr').textContent = '';
+    api('coachProgGuardar', S.token, S.ficha.a.id, f.fila, datos).then(function(r){ m.remove(); S.ficha.pg.dias = r.dias; S.ficha.pg.pendiente = true; toast(datos ? '✓ Guardado en su Programación' : 'Ejercicio quitado'); render(); })
+      .catch(function(e){ btn.disabled = false; $('perr').textContent = errMsg(e); }); };
+  if ($('pq')) $('pq').onclick = function(){ if ($('pq').textContent !== '¿Seguro?') { $('pq').textContent = '¿Seguro?'; return; } enviar(null, this); };
+  $('pg').onclick = function(){
+    var d = { ejercicio: $('pe').value.trim(), series: $('ps').value, repes: $('pr').value.replace(/\s/g, ''), rpe: $('pp').value.trim().replace(/\s+/g, ' '), tecnica: $('pt').value ? ($('ptn').value || 1) + ' ' + $('pt').value : '', pausa: $('pa').value.trim() };
+    var err = lista.length && lista.indexOf(d.ejercicio) < 0 ? 'Elige el ejercicio de la lista' : !(+d.series >= 1 && +d.series <= 10) ? 'Series: de 1 a 10' : !/^\d{1,2}(-\d{1,2})?$/.test(d.repes) ? 'Repes: un número o un rango, ej. 8-12' :
+      !/^(\d+x(10|[0-9]))( \d+x(10|[0-9]))*$/.test(d.rpe) ? 'RPE: formato 2x8 1x9' : (d.rpe.split(' ').reduce(function(t, p){ return t + +p.split('x')[0]; }, 0) !== +d.series ? 'El RPE no suma las mismas series' : '');
+    if (err) { $('perr').textContent = err; return; }
+    enviar(d, this); };
 }
 
 /* Progreso: gráficas con línea guía deslizable */
