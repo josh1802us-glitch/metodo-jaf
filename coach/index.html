@@ -244,12 +244,28 @@ function vPend(){
 function pedir(a, accion){
   var m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = '<div class="sheet"><p class="h1" style="font-size:22px">' + esc(accion === 'Crear semana' ? 'Crear la siguiente semana' : accion) + '</p><p class="muted">' + esc(nombreCorto(a.nombre)) + '. Queda en la cola y la hago yo con el Índice.</p>' +
+    (accion === 'Crear semana' ? '<div id="grab"><p class="lbl" style="margin-top:4px">🎥 Videos a grabar la nueva semana</p><div class="spin" style="margin:10px auto"></div></div>' : '') +
     '<textarea id="nota" placeholder="Notas opcionales: cambios de ejercicios, series, RPE, deload…"></textarea><div class="row" style="margin-top:12px"><button class="btn grow" id="mx">Cancelar</button><button class="btn y grow" id="mo">Poner en cola</button></div></div>';
   document.body.appendChild(m);
   m.onclick = function(e){ if (e.target === m) m.remove(); };
+  var grabList = [];
+  if (accion === 'Crear semana') {
+    var r = S.res[a.id], hoja = r && r.semana && r.semana.hoja;
+    (hoja ? api('coachSemana', S.token, a.id, a.id, hoja) : Promise.reject(new Error('Sin semana actual'))).then(function(x){
+      var g = $('grab'); if (!g) return;
+      var hh = '<p class="lbl" style="margin-top:4px">🎥 Videos a grabar la nueva semana</p><div style="max-height:34vh;overflow:auto;margin-bottom:10px">';
+      x.dias.forEach(function(d){ hh += '<div class="muted" style="font-weight:800;margin:8px 0 2px">Día ' + d.n + '</div>';
+        d.ejercicios.forEach(function(e){ var i = grabList.length; grabList.push({ dia: d.n, nombre: e.nombre });
+          hh += '<label class="row" style="font-size:14px;padding:5px 0"><input type="checkbox" data-g="' + i + '" ' + (e.grabar ? 'checked' : '') + ' style="width:20px;height:20px;flex-shrink:0"><span class="grow">' + esc(e.nombre) + '</span></label>'; }); });
+      g.innerHTML = hh + '</div><p class="muted" style="font-size:12px;margin-top:0">Marcados según la semana ' + esc(x.hoja.replace(/Semana\s*/i, '')) + '. Cámbialos si quieres.</p>';
+    }).catch(function(){ var g = $('grab'); if (g) g.innerHTML = '<p class="muted">No pude cargar los ejercicios; escribe en la nota qué tiene que grabar.</p>'; });
+  }
   $('mx').onclick = function(){ m.remove(); };
   $('mo').onclick = function(){ var b = this; b.disabled = true; b.textContent = 'Enviando…';
-    api('coachEncolar', S.token, a.id, accion, $('nota').value).then(function(r){ m.remove(); S.lista.pendientes = r.pendientes; toast(r.repetido ? 'Ya estaba en la cola' : '✓ En la cola'); render(); })
+    var marcados = [].slice.call(m.querySelectorAll('input[data-g]:checked')).map(function(c){ var g = grabList[+c.getAttribute('data-g')]; return 'Día ' + g.dia + ': ' + g.nombre; });
+    var nota = $('nota').value.trim();
+    if (accion === 'Crear semana' && grabList.length) nota = (nota ? nota + '\n' : '') + '🎥 Grabar: ' + (marcados.length ? marcados.join(' | ') : 'ninguno');
+    api('coachEncolar', S.token, a.id, accion, nota).then(function(r){ m.remove(); S.lista.pendientes = r.pendientes; toast(r.repetido ? 'Ya estaba en la cola' : '✓ En la cola'); render(); })
       .catch(function(e){ b.disabled = false; b.textContent = 'Poner en cola'; toast(errMsg(e), 4000); }); };
 }
 function cancelar(fila){ api('coachCancelar', S.token, fila).then(function(r){ S.lista.pendientes = r.pendientes; toast('Cancelado'); render(); }).catch(function(e){ toast(errMsg(e), 4000); }); }
@@ -290,7 +306,8 @@ function vResumen(d){
   var r = d.resumen, s = r.semana, h = '<p class="lbl" style="margin-top:4px">' + (s.eval ? 'Semana de evaluación' : 'Semana ' + s.n) + ' · ' + esc(r.archivo) + '</p>';
   s.dias.forEach(function(x){ h += '<div class="card"><div class="row"><b class="grow">Día ' + x.n + '</b>' + (x.hecho ? '<span class="tag ok">Hecho</span>' : '<span class="tag">' + esc(x.progreso) + ' series</span>') + '</div>' +
     ((x.readiness || x.esfuerzo) ? '<div class="muted" style="margin-top:6px">' + (x.readiness ? 'Readiness ' + esc(x.readiness) : '') + (x.esfuerzo ? ' · Esfuerzo ' + esc(x.esfuerzo) : '') + '</div>' : '') +
-    (x.notas ? '<div style="margin-top:6px;font-size:14px" class="' + (/dolor|duele|molest|lesi/i.test(x.notas) ? 'no' : '') + '">📝 ' + esc(x.notas) + '</div>' : '') + '</div>'; });
+    (x.notas ? '<div style="margin-top:6px;font-size:14px" class="' + (/dolor|duele|molest|lesi/i.test(x.notas) ? 'no' : '') + '">📝 ' + esc(x.notas) + '</div>' : '') +
+    (x.grabar && x.grabar.length ? '<div style="margin-top:6px;font-size:13px" class="am">🎥 Graba: ' + esc(x.grabar.join(' · ')) + '</div>' : '') + '</div>'; });
   h += '<div class="row" style="margin:6px 0 4px">' + (!s.eval ? '<button class="btn y grow" onclick="pedirF(\'Crear semana\')">Crear Semana ' + (s.n + 1) + '</button>' : '') + '<button class="btn grow" onclick="pedirF(\'Crear nuevo ciclo\')">Nuevo ciclo</button></div>';
   var u = r.checkin.ultimo;
   h += '<p class="lbl">Último check-in' + (u ? ' · Semana ' + u.n : '') + '</p>';
@@ -320,6 +337,12 @@ function verSemana(bi, hoja){
   api('coachSemana', S.token, S.ficha.a.id, b.id, hoja).then(function(x){ if (S.sem && S.sem.hoja === hoja && S.sem.bi === bi) { S.sem.data = x; render(); } })
     .catch(function(e){ if (S.sem) { S.sem.err = errMsg(e); render(); } });
 }
+function toggleGrabar(di, ei){
+  var e = S.sem.data.dias[di].ejercicios[ei], nuevo = !e.grabar, hoja = S.sem.hoja;
+  e.grabar = nuevo; render();
+  api('coachGrabar', S.token, S.ficha.a.id, hoja, e.fila, nuevo).then(function(){ toast(nuevo ? '🎥 Marcado para grabar' : 'Quitado'); if (S.ficha.d && S.ficha.d.resumen.semana.hoja === hoja) { var dd = S.ficha.d.resumen.semana.dias.find(function(z){ return z.n === S.sem.data.dias[di].n; }); if (dd) { dd.grabar = (dd.grabar || []).filter(function(n){ return n !== e.nombre; }); if (nuevo) dd.grabar.push(e.nombre); } } })
+    .catch(function(err){ e.grabar = !nuevo; render(); toast(errMsg(err), 4000); });
+}
 function colorRpe(p, h){ var a = parseFloat(String(p).replace(',', '.')), b = parseFloat(String(h).replace(',', '.')); if (isNaN(a) || isNaN(b)) return ''; return b - a >= 1.5 ? 'no' : (b - a >= 0.5 ? 'am' : 'ok'); }
 function vEntreno(d){
   var h = '', sem = S.sem;
@@ -333,13 +356,16 @@ function vEntreno(d){
   if (!sem.data) return h + '<div class="spin"></div>';
   h += '<p class="muted" style="font-size:12px">Pauta → <b style="color:#fff">lo que hizo</b>. Color del RPE: <span class="ok">igual o menos</span> · <span class="am">+0.5–1</span> · <span class="no">+1.5 o más</span>. ✍️ = escrito a mano en la hoja.</p>';
   if (!sem.data.dias.length) h += '<div class="card muted">Esta semana no tiene ejercicios.</div>';
-  sem.data.dias.forEach(function(x){
+  var puedeGrabar = !!b.actual && /^(Semana\s+\d+|SEMANA DE EVALUACI)/i.test(sem.hoja);
+  if (puedeGrabar) h += '<p class="muted" style="font-size:12px;margin-top:-4px">Toca 🎥 para marcar qué ejercicio tiene que grabar (se guarda en su hoja y lo ve en su app).</p>';
+  sem.data.dias.forEach(function(x, di){
     var hechas = 0, tot = 0; x.ejercicios.forEach(function(e){ e.series.forEach(function(s){ tot++; if (s.hecho) hechas++; }); });
     h += '<div class="card"><div class="row"><b class="grow" style="font-size:16px">Día ' + x.n + '</b><span class="tag ' + (hechas && hechas >= tot ? 'ok' : hechas ? 'am' : '') + '">' + hechas + '/' + tot + '</span></div>';
     if (x.readiness || x.esfuerzo || x.tiempo) h += '<div class="muted" style="margin-top:4px">' + [x.readiness ? 'Readiness ' + esc(x.readiness) : '', x.esfuerzo ? 'Esfuerzo ' + esc(x.esfuerzo) : '', x.tiempo ? esc(x.tiempo) : ''].filter(Boolean).join(' · ') + '</div>';
     if (x.notas) h += '<div style="margin-top:6px;font-size:14px">📝 ' + esc(x.notas) + '</div>';
-    x.ejercicios.forEach(function(e){
-      h += '<div class="ej">' + esc(e.nombre) + '</div><table>';
+    x.ejercicios.forEach(function(e, ei){
+      h += '<div class="row" style="align-items:flex-start;margin:12px 0 4px"><div class="ej grow" style="margin:0">' + esc(e.nombre) + '</div>' +
+        (puedeGrabar ? '<button class="btn s ' + (e.grabar ? 'y' : '') + '" style="flex-shrink:0" onclick="toggleGrabar(' + di + ',' + ei + ')">🎥 ' + (e.grabar ? 'Grabar' : 'No') + '</button>' : (e.grabar ? '<span class="tag am">🎥 Grabar</span>' : '')) + '</div><table>';
       e.series.forEach(function(s){ var p = s.pauta, k = s.hecho;
         h += '<tr><td style="width:26px" class="muted">S' + s.n + '</td><td class="muted sv">' + esc(p.reps) + (p.kg ? ' × ' + esc(p.kg) : '') + (p.rpe ? ' @' + esc(p.rpe) : '') + '</td><td class="sv" style="text-align:right">' +
           (k ? '<b>' + esc(k.reps) + (k.kg ? ' × ' + esc(k.kg) + ' kg' : '') + '</b>' + (k.rpe ? ' <span class="' + colorRpe(p.rpe, k.rpe) + '">@' + esc(k.rpe) + '</span>' : '') + (k.manual ? ' ✍️' : '') : '<span class="muted">—</span>') + '</td></tr>'; });
