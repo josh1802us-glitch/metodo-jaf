@@ -161,21 +161,37 @@ function alertas(){
     var nom = nombreCorto(a.nombre), saludo = 'Hola ' + nom.split(' ')[0] + ', ';
     r.dolor.forEach(function(d){ out.push({ p: 1, a: a, t: 'Reportó dolor · Día ' + d.dia, d: '“' + d.notas + '”', acc: [['Ver entreno', 'ficha', 'entreno']] }); });
     var msgCi = saludo + (L.mensajes.checkin || 'te recuerdo enviar tu check-in desde la app');
-    var ant = r.checkin && r.checkin.anterior;
-    if (ant && !ant.hecho) out.push({ p: 1, a: a, t: 'Sin check-in · Semana ' + ant.semana, d: 'No envió el check-in de la semana pasada', acc: [['Recordar por WhatsApp', 'wa', msgCi]] });
-    if (r.checkin && r.checkin.semana && !r.checkin.hecho && (finde || r.checkin.semana < r.semana.n)) out.push({ p: 1, a: a, t: 'Sin check-in · Semana ' + r.checkin.semana, d: r.checkin.semana < r.semana.n ? 'No envió el check-in de la semana pasada' : 'Ya pasó el sábado 12 pm', acc: [['Recordar por WhatsApp', 'wa', msgCi]] });
+    // Solo el check-in de la última semana (no se arrastran semanas viejas)
+    var ci = ciPendiente(r, finde);
+    if (ci) out.push({ p: 1, a: a, t: 'Sin check-in · Semana ' + ci.semana, d: ci.motivo, acc: [['Recordar por WhatsApp', 'wa', msgCi]] });
     if (r.semana.terminada && !r.semana.siguienteExiste) out.push({ p: 2, a: a, t: 'Terminó la Semana ' + r.semana.n, d: 'Falta crear la Semana ' + (r.semana.n + 1), acc: [['Crear Semana ' + (r.semana.n + 1), 'cola', 'Crear semana']] });
     if (r.rpeAlto.length) out.push({ p: 2, a: a, t: 'RPE por encima de lo pautado (' + r.rpeAlto.length + ')', d: r.rpeAlto.slice(0, 2).map(function(x){ return x.ejercicio + ' S' + x.serie + ': ' + x.hecho + ' vs ' + x.pauta; }).join(' · '), acc: [['Ver entreno', 'ficha', 'entreno']] });
     var sin = r.ultimoEntreno ? dias(r.ultimoEntreno, L.hoy) : null;
     if (sin != null && sin >= L.dias.sinEntrenar) out.push({ p: 2, a: a, t: sin + ' días sin entrenar', d: 'Último entreno: ' + fcorta(r.ultimoEntreno), acc: [['Escribirle', 'wa', saludo + (L.mensajes.sinEntrenar || '')]] });
-    if (r.medidas && !r.medidas.hecha) out.push({ p: 3, a: a, t: 'Fotos y medidas pendientes', d: r.medidas.semana, acc: [['Recordar por WhatsApp', 'wa', saludo + (L.mensajes.fotos || '')]] });
+    var ft = r.fotos && r.fotos.toca, nf = ft ? ft.subidas.length : 0;
+    if (r.medidas && (!r.medidas.hecha || (ft && nf < 4))) out.push({ p: 3, a: a,
+      t: !r.medidas.hecha && ft && nf < 4 ? 'Faltan medidas y fotos' : (!r.medidas.hecha ? 'Faltan medidas' : 'Faltan fotos'),
+      d: cap(r.medidas.semana) + (ft ? ' · fotos subidas: ' + nf + ' de 4' : ''), acc: [['Recordar por WhatsApp', 'wa', saludo + (L.mensajes.fotos || '')]].concat(nf ? [['Ver fotos', 'ficha', 'fotos']] : []) });
+    if (ft && nf >= 4) out.push({ p: 4, a: a, t: 'Mandó sus fotos ✓', d: cap(ft.semana) + ' · las 4 fotos', acc: [['Ver fotos', 'ficha', 'fotos']] });
     var ren = dias(L.hoy, a.renov);
-    if (ren != null && ren <= L.dias.renovacion) out.push({ p: ren < 0 ? 1 : 3, a: a, t: ren < 0 ? 'Plan vencido hace ' + (-ren) + ' días' : 'Renueva en ' + ren + ' días', d: 'Renovación: ' + fcorta(a.renov), acc: [['Escribirle', 'wa', saludo + (L.mensajes.renovacion || '')]] });
+    if (ren != null && ren <= L.dias.renovacion && ren >= -7) out.push({ p: ren < 0 ? 1 : 3, a: a, t: ren < 0 ? 'Plan vencido hace ' + (-ren) + ' días' : 'Renueva en ' + ren + ' días', d: 'Renovación: ' + fcorta(a.renov), acc: [['Escribirle', 'wa', saludo + (L.mensajes.renovacion || '')]] });
   });
   return out.sort(function(x, y){ return x.p - y.p; });
 }
+function cap(t){ t = String(t || '').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); }
+// Check-in pendiente de la última semana: la que acaba de terminar (o la pasada, si ya empezó otra)
+function ciPendiente(r, finde){
+  var ci = r.checkin, s = r.semana; if (!ci || !ci.semana) return null;
+  if (s.terminada || ci.semana < s.n) return ci.hecho ? null : { semana: ci.semana, motivo: 'Terminó la semana y no envió el check-in' };
+  if (ci.anterior && !ci.anterior.hecho) return { semana: ci.anterior.semana, motivo: 'No envió el check-in de la semana pasada' };
+  if (!ci.hecho && finde) return { semana: ci.semana, motivo: 'Ya pasó el sábado 12 pm' };
+  return null;
+}
+function fotosTag(r){ var f = r.fotos || {}, t = f.toca;
+  if (t) return '<span class="tag ' + (t.subidas.length >= 4 ? 'ok' : t.subidas.length ? 'am' : 'no') + '">📸 Fotos ' + t.subidas.length + '/4</span>';
+  return f.ultima ? '<span class="tag">📸 Últimas ' + fcorta(f.ultima.slice(0, 10)) + '</span>' : ''; }
 function vAlertas(){
-  var al = alertas(), h = '';
+  var al = alertas(), h = '<p class="muted" style="margin:-8px 0 14px">Solo lo de la última semana.</p>';
   if (S.cargando > 0) h += '<p class="muted">Revisando a tus asesorados… (' + (activos().length - S.cargando) + ' de ' + activos().length + ')</p>';
   if (!al.length && S.cargando <= 0) h += '<div class="card"><b>Todo en orden ✅</b><p class="muted" style="margin:6px 0 0">Ningún asesorado necesita algo ahora mismo.</p></div>';
   al.forEach(function(x, i){
@@ -202,7 +218,8 @@ function tarjeta(a){
   h += '</div></div><span class="muted">›</span></div>';
   if (r && !r.error) {
     h += '<div class="days">' + r.semana.dias.map(function(d){ var p = /^0 \//.test(d.progreso); return '<span class="' + (d.hecho ? 'h' : (!p ? 'p' : '')) + '">D' + d.n + '</span>'; }).join('') + '</div>';
-    h += '<div style="margin-top:8px">' + (r.checkin.anterior && !r.checkin.anterior.hecho ? '<span class="tag no">Check-in S' + r.checkin.anterior.semana + ' sin enviar</span>' : '') + (r.checkin.hecho ? '<span class="tag ok">Check-in S' + r.checkin.semana + ' ✓</span>' : '<span class="tag">Check-in S' + r.checkin.semana + ' pendiente</span>') +
+    var cp = ciPendiente(r, S.lista && (S.lista.diaSemana === 7 || (S.lista.diaSemana === 6 && S.lista.hora >= 12)));
+    h += '<div style="margin-top:8px">' + (cp ? '<span class="tag no">Check-in S' + cp.semana + ' sin enviar</span>' : (r.checkin.hecho ? '<span class="tag ok">Check-in S' + r.checkin.semana + ' ✓</span>' : '<span class="tag">Check-in S' + r.checkin.semana + ' pendiente</span>')) + fotosTag(r) +
       (r.medidas ? (r.medidas.hecha ? '<span class="tag ok">Medidas ✓</span>' : '<span class="tag am">Medidas pendientes</span>') : '') +
       (r.dolor.length ? '<span class="tag no">Dolor</span>' : '') + (r.semana.terminada && !r.semana.siguienteExiste ? '<span class="tag am">Crear Sem ' + (r.semana.n + 1) + '</span>' : '') + '</div>';
   }
@@ -242,6 +259,7 @@ function abrir(id, tab){
   var a = S.lista.asesorados.find(function(x){ return x.id === id; });
   S.ficha = { a: a, d: null, prog: null, fotos: null }; S.fTab = tab || 'resumen'; S.sem = null; window.scrollTo(0, 0); render();
   try { history.pushState({ f: id }, ''); } catch (e) {}
+  if (S.fTab === 'fotos' || S.fTab === 'progreso') fTab(S.fTab);
   api('coachFicha', S.token, id).then(function(d){ if (!S.ficha || S.ficha.a.id !== id) return; S.ficha.d = d; S.res[id] = d.resumen; render(); if (S.fTab === 'entreno') semanaPorDefecto(); })
     .catch(function(e){ if (S.ficha) { S.ficha.err = errMsg(e); render(); } });
 }
@@ -279,6 +297,11 @@ function vResumen(d){
   if (!u) h += '<div class="card muted">Todavía no hay check-ins.</div>';
   else h += '<div class="kv">' + Object.keys(SEGN).filter(function(k){ return u[k] !== undefined; }).map(function(k){ return '<div><span class="muted" style="font-size:11px">' + SEGN[k] + '</span><b>' + esc(u[k]) + '</b></div>'; }).join('') + '</div>';
   if (r.rpeAlto.length) h += '<p class="lbl">RPE por encima de lo pautado</p><div class="card"><table>' + r.rpeAlto.map(function(x){ return '<tr><td>D' + x.dia + '</td><td>' + esc(x.ejercicio) + ' · S' + x.serie + '</td><td class="no sv">' + esc(x.hecho) + ' <span class="muted">vs ' + esc(x.pauta) + '</span></td></tr>'; }).join('') + '</table></div>';
+  var f = r.fotos || {};
+  h += '<p class="lbl">Fotos de progreso</p><div class="card row"><div class="grow" style="font-size:14px">' +
+    (f.toca ? 'Esta semana tocan (' + esc(cap(f.toca.semana)) + '): <b class="' + (f.toca.subidas.length >= 4 ? 'ok' : 'am') + '">' + f.toca.subidas.length + ' de 4</b>' : 'Esta semana no tocan fotos.') +
+    '<div class="muted" style="margin-top:4px">' + (f.ultima ? 'Última toma: ' + esc(f.ultima) : 'Todavía no ha subido fotos desde la app.') + '</div></div>' +
+    (f.ultima ? '<button class="btn s" onclick="fTab(\'fotos\')">Ver</button>' : '') + '</div>';
   var a = d.asesorado;
   h += '<p class="lbl">Datos</p><div class="card" style="font-size:14px;line-height:1.7">' + esc(a.email || '—') + '<br>' + esc(a.sexo) + ' · ' + esc(a.altura || '—') + ' cm<br>Inicio ' + fcorta(a.inicio) + ' · Renueva ' + fcorta(a.renov) + (a.notas ? '<br><span class="muted">' + esc(a.notas) + '</span>' : '') + '</div>';
   return h;
