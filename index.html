@@ -458,15 +458,28 @@ function reducir(file, cb){
     im.onerror = function(){ cb(null); }; im.src = fr.result; };
   fr.readAsDataURL(file);
 }
+// Las fotos se suben de una en una (en cola), aunque el asesorado elija varias seguidas
+var FQ = [];
 function subirFoto(pose, inp){
   var f = inp.files && inp.files[0]; if (!f) return;
   FT[pose] = 'sub'; render();
   reducir(f, function(url){
-    if (!url) { FT[pose] = 'err'; render(); return toast('No se pudo leer la foto'); }
-    FT['u_' + pose] = url;
-    api('subirFoto', S.token, S.d.medidas.semana, pose, url.split(',')[1], 'image/jpeg').then(function(r){
-      FT[pose] = 'ok'; if (r && r.subidas) S.d.medidas.fotos = r.subidas; ls('datos', S.d); render(); toast('✓ Foto guardada');
-    }).catch(function(e){ FT[pose] = 'err'; render(); toast(String(e && e.message || e).indexOf('SESION') >= 0 ? 'Vuelve a entrar' : 'No se pudo subir. Revisa tu conexión.'); });
+    if (!url) { FT[pose] = 'err'; render(); return toast('No se pudo leer la foto. Prueba con otra.'); }
+    FT['u_' + pose] = url; FQ.push({ pose: pose, b64: url.split(',')[1] }); if (FQ.length === 1) siguienteFoto();
+  });
+}
+function siguienteFoto(){
+  var it = FQ[0]; if (!it) return;
+  var fin = function(){ FQ.shift(); siguienteFoto(); };
+  api('subirFoto', S.token, S.d.medidas.semana, it.pose, it.b64, 'image/jpeg').then(function(r){
+    FT[it.pose] = 'ok'; if (r && r.subidas) S.d.medidas.fotos = r.subidas; ls('datos', S.d); render(); toast('✓ Foto guardada'); fin();
+  }).catch(function(e){
+    FT[it.pose] = 'err'; render();
+    var m = String(e && e.message || e);
+    if (m.indexOf('SESION') >= 0) toast('Tu sesión caducó: vuelve a entrar', 4000);
+    else if (/fetch|network|load failed|NetworkError|JSON/i.test(m) || !navigator.onLine) toast('Sin conexión. Toca la foto para reintentar.', 4000);
+    else toast('No se pudo subir: ' + m, 5000);
+    fin();
   });
 }
 function guardarMedidas(){
