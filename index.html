@@ -418,13 +418,56 @@ function vMedidas(){
   var h = '<div class="top"><button class="ibtn" aria-label="Volver" onclick="S.view=null;render()">' + ICONS.back + '</button><span class="muted" style="font-weight:700">' + esc(m.semana) + '</span><span style="width:44px"></span></div><div class="pad">';
   h += '<h1 style="font-size:30px">FOTOS Y MEDIDAS</h1>';
   h += '<div class="lbl">1 · TUS FOTOS</div><div class="card" style="font-size:13px;line-height:1.6">Frente, perfil izquierdo, perfil derecho y espalda.<br><b style="color:var(--am)">Misma luz · misma distancia · misma pose · sin bombeo · fondo neutro.</b>' + (s.eval ? '<br>En ropa interior o bañador, a ser posible en ayunas.' : '') + '</div>' +
-    '<a class="btn" href="' + wa('Mis fotos · ' + bonito(m.semana)) + '" onclick="return waClick(this.dataset.t)" data-t="' + esc('Mis fotos · ' + bonito(m.semana)) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;background:#25D366;color:#000">ENVIAR MIS FOTOS POR WHATSAPP</a>';
+    (S.d.config.subirFotos ? fotosSubir(m) : '<a class="btn" href="' + wa('Mis fotos · ' + bonito(m.semana)) + '" onclick="return waClick(this.dataset.t)" data-t="' + esc('Mis fotos · ' + bonito(m.semana)) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;background:#25D366;color:#000">ENVIAR MIS FOTOS POR WHATSAPP</a>');
   h += '<div class="lbl">2 · TUS PERÍMETROS (CM)</div><div class="muted" style="margin:-4px 0 8px">Mídete en ayunas, con la cinta sin apretar. Deja en blanco lo que no puedas medir.</div>';
   m.campos.forEach(function(c){
     h += '<div class="row" style="padding:6px 0;border-bottom:1px solid #1f1f1f"><div class="grow" style="font-size:14px">' + esc(bonito(c.nombre)) + '</div><input class="in" id="m' + c.fila + '" inputmode="decimal" placeholder="cm" value="' + esc(c.valor) + '" style="width:96px;height:44px;font-size:17px"></div>';
   });
   h += '<button class="btn" style="margin-top:18px" onclick="guardarMedidas()">GUARDAR MEDIDAS</button><div style="height:30px"></div></div>';
   return h;
+}
+// Subir las 4 fotos desde la app (solo si el coach lo activó para este asesorado)
+var POSES = [['frente', 'Frente'], ['perfil-derecho', 'Perfil derecho'], ['perfil-izquierdo', 'Perfil izquierdo'], ['espalda', 'Espalda']];
+var FT = {};
+function fotosSubir(m){
+  var hechas = m.fotos || [], ej = [];
+  (S.d.recursos || []).forEach(function(r){ if (/tomar fotos/i.test(r.nombre)) ej = fotosDe(r.enlace); });
+  var h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">';
+  POSES.forEach(function(p, k){
+    var ok = hechas.indexOf(p[0]) >= 0, est = FT[p[0]] || (ok ? 'ok' : '');
+    h += '<label style="display:block;background:var(--c1);border:1px solid ' + (est === 'ok' ? 'var(--ok)' : 'var(--bd)') + ';border-radius:16px;padding:8px;text-align:center;cursor:pointer">' +
+      '<div style="position:relative;border-radius:10px;overflow:hidden;background:#0d0d0d;aspect-ratio:3/4">' +
+      (FT['u_' + p[0]] ? '<img src="' + FT['u_' + p[0]] + '" style="width:100%;height:100%;object-fit:cover">' : (ej[k] ? '<img src="' + esc(ej[k]) + '" style="width:100%;height:100%;object-fit:cover;opacity:.45">' : '')) +
+      (est === 'ok' ? '<span style="position:absolute;top:6px;right:6px;background:var(--ok);color:#000;border-radius:10px;font-size:11px;font-weight:800;padding:2px 7px">✓</span>' : '') +
+      (est === 'sub' ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)"><div class="spin"></div></div>' : '') + '</div>' +
+      '<div style="font-size:12px;font-weight:700;margin-top:6px">' + p[1] + '</div><div class="muted" style="font-size:11px">' + (est === 'ok' ? 'Subida · toca para cambiar' : est === 'sub' ? 'Subiendo…' : est === 'err' ? 'Error · toca para reintentar' : (ej[k] ? 'Así · toca para subir' : 'Toca para subir')) + '</div>' +
+      '<input type="file" accept="image/*" style="display:none" onchange="subirFoto(\'' + p[0] + '\', this)"></label>';
+  });
+  h += '</div>';
+  var n = POSES.filter(function(p){ return (FT[p[0]] || (hechas.indexOf(p[0]) >= 0 ? 'ok' : '')) === 'ok'; }).length;
+  h += '<div class="muted" style="margin-top:8px;text-align:center">' + (n === 4 ? '✓ Tus 4 fotos están guardadas. Solo tu coach puede verlas.' : n + ' de 4 fotos subidas') + '</div>';
+  return h;
+}
+// Reduce la foto en el teléfono (lado largo 1600 px) para que suba rápido
+function reducir(file, cb){
+  var fr = new FileReader();
+  fr.onload = function(){ var im = new Image(); im.onload = function(){
+    var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.85)); };
+    im.onerror = function(){ cb(null); }; im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+function subirFoto(pose, inp){
+  var f = inp.files && inp.files[0]; if (!f) return;
+  FT[pose] = 'sub'; render();
+  reducir(f, function(url){
+    if (!url) { FT[pose] = 'err'; render(); return toast('No se pudo leer la foto'); }
+    FT['u_' + pose] = url;
+    api('subirFoto', S.token, S.d.medidas.semana, pose, url.split(',')[1], 'image/jpeg').then(function(r){
+      FT[pose] = 'ok'; if (r && r.subidas) S.d.medidas.fotos = r.subidas; ls('datos', S.d); render(); toast('✓ Foto guardada');
+    }).catch(function(e){ FT[pose] = 'err'; render(); toast(String(e && e.message || e).indexOf('SESION') >= 0 ? 'Vuelve a entrar' : 'No se pudo subir. Revisa tu conexión.'); });
+  });
 }
 function guardarMedidas(){
   var m = S.d.medidas, s = S.d.semana, vals = [];
