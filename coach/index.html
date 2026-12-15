@@ -241,9 +241,13 @@ function vPend(){
     (p.estado === 'Pendiente' ? '<button class="btn s" onclick="cancelar(' + p.fila + ')">Cancelar</button>' : '') + '</div></div>'; });
   return h;
 }
+// El Índice ("Actualizar última semana") actualiza la ÚLTIMA semana creada: si ya existe la siguiente, es esa
+function semanaAplicar(r){ var s = r && r.semana; return s && !s.eval ? s.n + (s.siguienteExiste ? 1 : 0) : 0; }
+var AVISO_ACT = 'Pasa tu <b>Programación</b> a la semana en curso. Los días que ya entrenó <b>se quedan tal cual</b>; los cambios se aplican solo a los días que le faltan.';
 function pedir(a, accion){
   var m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = '<div class="sheet"><p class="h1" style="font-size:22px">' + esc(accion === 'Crear semana' ? 'Crear la siguiente semana' : accion) + '</p><p class="muted">' + esc(nombreCorto(a.nombre)) + '. Queda en la cola y la hago yo con el Índice.</p>' +
+  m.innerHTML = '<div class="sheet"><p class="h1" style="font-size:22px">' + esc(accion === 'Crear semana' ? 'Crear la siguiente semana' : accion === 'Actualizar semana' ? 'Aplicar cambios a la Semana ' + semanaAplicar(S.res[a.id]) : accion) + '</p><p class="muted">' + esc(nombreCorto(a.nombre)) + '. Queda en la cola y la hago yo con el Índice.</p>' +
+    (accion === 'Actualizar semana' ? '<p class="muted" style="font-size:13px">' + AVISO_ACT + '</p>' : '') +
     (accion === 'Crear semana' ? '<div id="grab"><p class="lbl" style="margin-top:4px">🎥 Videos a grabar la nueva semana</p><div class="spin" style="margin:10px auto"></div></div>' : '') +
     '<textarea id="nota" placeholder="Notas opcionales: cambios de ejercicios, series, RPE, deload…"></textarea><div class="row" style="margin-top:12px"><button class="btn grow" id="mx">Cancelar</button><button class="btn y grow" id="mo">Poner en cola</button></div></div>';
   document.body.appendChild(m);
@@ -423,7 +427,8 @@ function vProg(){
     h += '</div>';
   });
   var r = S.res[S.ficha.a.id];
-  if (r && r.semana && !r.semana.eval) h += '<button class="btn y w" style="margin-top:6px" onclick="pedirF(\'Crear semana\')">Crear Semana ' + (r.semana.n + 1) + ' con esta programación</button>';
+  if (r && r.semana && !r.semana.eval) h += '<button class="btn y w" style="margin-top:6px" onclick="pedirF(\'Actualizar semana\')">Aplicar cambios a la Semana ' + semanaAplicar(r) + (r.semana.siguienteExiste ? ' (ya creada)' : ' (en curso)') + '</button>' +
+    (r.semana.siguienteExiste ? '' : '<button class="btn w" style="margin-top:8px" onclick="pedirF(\'Crear semana\')">Crear Semana ' + (r.semana.n + 1) + ' con esta programación</button>');
   return h;
 }
 function sinTilde(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
