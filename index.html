@@ -330,7 +330,7 @@ function item(href, t, sub, bg, icon, ext){
 /* ---------- Asesorado nuevo: bienvenida ---------- */
 function vBienvenida(){
   var d = S.d, v = d.config.bienvenida;
-  var pasos = [['1', 'Cuestionario inicial', '5 secciones · unos 10 minutos'], ['2', 'Fotos y medidas iniciales', 'Fotos por WhatsApp y tus perímetros'], ['3', 'Semana de evaluación', 'Tu coach ve cómo te mueves antes de tu plan']];
+  var pasos = [['1', 'Cuestionario inicial', '5 secciones · unos 10 minutos'], ['2', 'Fotos y medidas iniciales', (S.d.config.subirFotos ? 'Fotos desde la app' : 'Fotos por WhatsApp') + ' y tus perímetros'], ['3', 'Semana de evaluación', 'Tu coach ve cómo te mueves antes de tu plan']];
   return '<div class="pad" style="padding-top:calc(env(safe-area-inset-top) + 28px)">' +
     (d.demo ? '<div class="tag y" style="margin-bottom:10px">MODO PRUEBA · ASESORADO NUEVO</div>' : '') +
     '<b style="font-family:Anton;font-size:64px;font-weight:400;line-height:.9;letter-spacing:-2px">JA</b>' +
@@ -404,7 +404,7 @@ function vListo(){
   var m = S.d.medidas;
   return '<div class="pad" style="padding-top:calc(env(safe-area-inset-top) + 40px);text-align:center"><div style="font-size:64px">💪</div><h1 style="font-size:32px;margin-top:8px">¡CUESTIONARIO ENVIADO!</h1>' +
     '<p class="muted" style="font-size:14px">Tu coach ya tiene tus respuestas. Ahora:</p><div style="text-align:left;margin-top:18px">' +
-    (m ? '<button class="ex" onclick="S.view=null;abrirMedidas()" style="border-color:var(--am)"><span class="q" style="background:var(--am);color:#000;min-width:34px;height:34px">2</span><div class="grow"><div class="nm">Fotos y medidas iniciales</div><div class="muted">Fotos por WhatsApp y tus perímetros</div></div>›</button>' : '') +
+    (m ? '<button class="ex" onclick="S.view=null;abrirMedidas()" style="border-color:var(--am)"><span class="q" style="background:var(--am);color:#000;min-width:34px;height:34px">2</span><div class="grow"><div class="nm">Fotos y medidas iniciales</div><div class="muted">' + (S.d.config.subirFotos ? 'Fotos desde la app' : 'Fotos por WhatsApp') + ' y tus perímetros</div></div>›</button>' : '') +
     '<button class="ex" onclick="S.view=null;go(\'entreno\')"><span class="q" style="background:var(--am);color:#000;min-width:34px;height:34px">3</span><div class="grow"><div class="nm">Semana de evaluación</div><div class="muted">Registra cada ejercicio como en tus entrenos</div></div>›</button></div>' +
     '<button class="btn y" style="margin-top:20px" onclick="S.view=null;go(\'inicio\')">IR AL INICIO</button></div>';
 }
@@ -891,6 +891,10 @@ function cargarProgreso(){
     .catch(function(){ S.pgError = true; if (S.tab === 'progreso' && !S.ci) render(); });
 }
 function vGraficas(){
+  CH = [];
+  return vCuerpo() + vMisEjercicios();
+}
+function vCuerpo(){
   if (!PG) PG = ls('prog');
   if (!S.pgPedido) { S.pgPedido = true; cargarProgreso(); }
   if (!PG) return '<div class="empty">' + (S.pgError ? 'No se pudo cargar tu progreso. Vuelve a intentarlo más tarde.' : 'Cargando tu progreso…') + '</div>';
@@ -903,17 +907,25 @@ function vGraficas(){
 }
 function fmt1(v){ return String(Math.round(v * 10) / 10).replace('.', ','); }
 function semTxt(s){ return s === 0 ? 'Inicio' : 'Semana ' + s; }
-function grafica(t, u, ser, mejor){
-  var P = PG.pts, W = 320, H = 150, L = 34, R = 10, T = 12, B = 24, all = [];
+// Gráfica de línea. o (opcional): { P: puntos, xl: etiqueta del eje X, tip: texto al deslizar, sin: true = sin título }
+// Al tocar y deslizar el dedo aparece una línea guía con el dato exacto de esa semana.
+var CH = [];
+function grafica(t, u, ser, mejor, o){
+  o = o || {};
+  var P = o.P || PG.pts, W = 320, H = 150, L = 34, R = 10, T = 12, B = 24, all = [], xl = o.xl || semTxt;
   ser.forEach(function(x){ P.forEach(function(p){ if (p[x.k] != null) all.push(p[x.k]); }); });
   if (!all.length) return '';
-  var xs = P.filter(function(p){ return ser.some(function(x){ return p[x.k] != null; }); }).map(function(p){ return p.s; });
+  var usa = P.filter(function(p){ return ser.some(function(x){ return p[x.k] != null; }); });
+  var xs = usa.map(function(p){ return p.s; });
   var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs); if (x1 === x0) x1 = x0 + 1;
   var y0 = Math.min.apply(null, all), y1 = Math.max.apply(null, all), pd = (y1 - y0) * 0.15 || 1; y0 -= pd; y1 += pd;
   var X = function(s){ return (L + (s - x0) / (x1 - x0) * (W - L - R)).toFixed(1); }, Y = function(v){ return (T + (1 - (v - y0) / (y1 - y0)) * (H - T - B)).toFixed(1); };
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;display:block">';
+  var id = CH.length;
+  var tip = o.tip || function(p){ return '<b>' + xl(p.s) + '</b> · ' + ser.filter(function(x){ return p[x.k] != null; }).map(function(x){ return '<span style="color:' + x.c + '">' + fmt1(p[x.k]) + ' ' + u + '</span>'; }).join(' · '); };
+  CH.push({ P: usa, X: X, Y: Y, W: W, ser: ser, tip: tip });
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;display:block;touch-action:pan-y;cursor:crosshair" onpointerdown="scrub(event,' + id + ')" onpointermove="scrub(event,' + id + ')">';
   for (var i = 0; i <= 2; i++) { var v = y0 + (y1 - y0) * (i + 0.5) / 3, yy = Y(v); svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#262626"/><text x="' + (L - 5) + '" y="' + (+yy + 3) + '" fill="#9EAAB1" font-size="9" text-anchor="end">' + fmt1(v) + '</text>'; }
-  svg += '<text x="' + L + '" y="' + (H - 6) + '" fill="#9EAAB1" font-size="9">' + semTxt(x0) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" fill="#9EAAB1" font-size="9" text-anchor="end">' + semTxt(x1) + '</text>';
+  svg += '<text x="' + L + '" y="' + (H - 6) + '" fill="#9EAAB1" font-size="9">' + xl(x0) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" fill="#9EAAB1" font-size="9" text-anchor="end">' + xl(x1) + '</text>';
   var cab = '';
   ser.forEach(function(x){
     var pts = P.filter(function(p){ return p[x.k] != null; }); if (!pts.length) return;
@@ -923,7 +935,69 @@ function grafica(t, u, ser, mejor){
     var col = (!d || !mejor) ? 'var(--gr)' : ((d > 0) === (mejor > 0) ? 'var(--ok)' : '#FF6B6B');
     cab += '<div style="margin-right:18px"><div class="muted" style="font-size:11px">' + (x.n || 'Ahora') + '</div><b style="font-family:Anton;font-weight:400;font-size:28px;color:' + x.c + '">' + fmt1(b) + '</b> <small class="muted">' + u + '</small> ' + (pts.length > 1 ? '<small style="color:' + col + ';font-weight:800">' + (d > 0 ? '+' : '') + fmt1(d) + '</small>' : '') + '</div>';
   });
-  return '<div class="lbl">' + t + '</div><div class="card"><div class="row" style="flex-wrap:wrap;margin-bottom:6px">' + cab + '</div>' + svg + '</svg></div>';
+  // Línea guía (oculta hasta que se toca la gráfica)
+  svg += '<g class="gl" style="display:none"><line y1="' + T + '" y2="' + (H - B) + '" stroke="#fff" stroke-opacity=".55" stroke-dasharray="3 3"/>' + ser.map(function(x){ return '<circle r="6" fill="none" stroke="' + x.c + '" stroke-width="2"/>'; }).join('') + '</g>';
+  return (o.sin ? '' : '<div class="lbl">' + t + '</div>') + '<div class="card"><div class="row" style="flex-wrap:wrap;margin-bottom:6px">' + cab + '</div>' +
+    '<div id="tip' + id + '" class="muted" style="font-size:12px;min-height:17px;margin-bottom:2px">Toca y desliza el dedo sobre la gráfica</div>' + svg + '</svg></div>';
+}
+function scrub(ev, id){
+  var c = CH[id], el = ev.currentTarget; if (!c || !el || !c.P.length) return;
+  if (ev.pointerType === 'mouse' && ev.type === 'pointermove' && !ev.buttons && !el.matches(':hover')) return;
+  var r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * c.W, best = null, dm = 1e9;
+  c.P.forEach(function(p){ var d = Math.abs(+c.X(p.s) - x); if (d < dm) { dm = d; best = p; } });
+  if (!best) return;
+  var g = el.querySelector('.gl'), ln = g.querySelector('line'), cs = g.querySelectorAll('circle');
+  g.style.display = ''; ln.setAttribute('x1', c.X(best.s)); ln.setAttribute('x2', c.X(best.s));
+  c.ser.forEach(function(x, i){ var k = cs[i]; if (!k) return; if (best[x.k] == null) { k.style.display = 'none'; return; } k.style.display = ''; k.setAttribute('cx', c.X(best.s)); k.setAttribute('cy', c.Y(best[x.k])); });
+  var t = $('tip' + id); if (t) { t.innerHTML = c.tip(best); t.style.color = '#fff'; }
+}
+
+/* ---------- Progreso: Mis ejercicios (peso máximo / fuerza estimada de todos los bloques) ---------- */
+var EJ = null;
+function cargarEjercicios(){
+  api('ejercicios', S.token).then(function(r){ EJ = r; ls('ejs', r); pintarEj(); })
+    .catch(function(){ S.ejError = true; pintarEj(); });
+}
+function pintarEj(){ var x = $('ejsec'); if (x && S.tab === 'progreso' && !S.ci) x.innerHTML = cuerpoEj(); }
+function vMisEjercicios(){
+  if (!EJ) EJ = ls('ejs');
+  if (!S.ejPedido) { S.ejPedido = true; cargarEjercicios(); }
+  return '<div class="lbl">MIS EJERCICIOS</div><div id="ejsec">' + cuerpoEj() + '</div>';
+}
+function nomCorto(n){ return String(n || '').split(' - ')[0]; }
+function sinTilde(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function cuerpoEj(){
+  if (!EJ) return '<div class="card muted" style="text-align:center">' + (S.ejError ? 'No se pudieron cargar tus ejercicios. Vuelve a intentarlo más tarde.' : 'Cargando tus ejercicios…') + '</div>';
+  if (!(EJ.ej || []).length) return '<div class="card muted" style="text-align:center">Aquí verás cómo progresa cada ejercicio en cuanto anotes tus primeras series con peso.</div>';
+  if (S.ejSel == null || !EJ.ej[S.ejSel]) S.ejSel = 0;
+  return '<input id="ejq" class="in" placeholder="🔍 Busca un ejercicio" autocomplete="off" style="font-size:16px;height:48px" oninput="ejBuscar()" value="' + esc(S.ejQ || '') + '">' +
+    '<div id="ejl" style="margin-top:8px">' + listaEj() + '</div><div id="ejg">' + graficaEj() + '</div>';
+}
+function listaEj(){
+  var q = sinTilde(S.ejQ || '').trim(), out = [];
+  EJ.ej.forEach(function(e, i){ if (out.length < (q ? 30 : 8) && (!q || sinTilde(e.n).indexOf(q) >= 0)) out.push(i); });
+  if (!out.length) return '<p class="muted" style="margin:4px 2px">No encontré ese ejercicio en tus semanas.</p>';
+  return (q ? '' : '<div class="muted" style="font-size:11px;margin:0 2px 6px">Los últimos que hiciste · escribe para buscar cualquiera</div>') +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' + out.map(function(i){
+      var on = i === S.ejSel;
+      return '<button onclick="ejElegir(' + i + ')" style="border:1px solid ' + (on ? 'var(--am)' : 'var(--bd)') + ';background:' + (on ? 'var(--am)' : 'var(--c1)') + ';color:' + (on ? '#000' : '#fff') + ';border-radius:16px;padding:8px 12px;font-size:13px;font-weight:' + (on ? 800 : 600) + ';text-align:left">' + esc(nomCorto(EJ.ej[i].n)) + '</button>';
+    }).join('') + '</div>';
+}
+function ejBuscar(){ S.ejQ = $('ejq').value; $('ejl').innerHTML = listaEj(); }
+function ejElegir(i){ S.ejSel = i; S.ejQ = ''; var q = $('ejq'); if (q) { q.value = ''; q.blur(); } $('ejl').innerHTML = listaEj(); $('ejg').innerHTML = graficaEj(); }
+function ejModo(m){ S.ejModo = m; $('ejg').innerHTML = graficaEj(); }
+function semBloque(p){ var b = EJ.bloques[p.b] || {}; return (b.l ? b.l + ' · ' : '') + (p.w === 0 ? 'Evaluación' : 'Semana ' + p.w); }
+function graficaEj(){
+  var e = EJ.ej[S.ejSel], rm = S.ejModo === 'rm';
+  var P = e.p.map(function(a){ return { s: a[0], b: a[1], w: a[2], kg: a[3], reps: a[4], rm: a[5] }; });
+  var porS = {}; P.forEach(function(p){ porS[p.s] = p; });
+  var xl = function(s){ var p = porS[s]; if (!p) return ''; var b = EJ.bloques[p.b] || {}; return (b.l ? b.l.replace('Bloque ', 'B') + ' · ' : '') + (p.w === 0 ? 'Eval' : 'S' + p.w); };
+  var tip = function(p){ return '<b>' + semBloque(p) + '</b> · ' + (rm ? '<span style="color:#4FA3E0">' + fmt1(p.rm) + ' kg</span> <span class="muted">(mejor serie ' + fmt1(p.kg) + ' kg × ' + p.reps + ')</span>' : '<span style="color:#FFDE59">' + fmt1(p.kg) + ' kg × ' + p.reps + ' reps</span>'); };
+  var seg = '<div class="seg" style="grid-template-columns:1fr 1fr;margin:12px 0 0"><button class="' + (rm ? '' : 'on') + '" onclick="ejModo(\'kg\')">Peso máximo</button><button class="' + (rm ? 'on' : '') + '" onclick="ejModo(\'rm\')">Fuerza estimada (1RM)</button></div>';
+  return '<div style="font-weight:800;font-size:16px;margin:14px 2px 0">' + esc(nomCorto(e.n)) + '</div>' + seg +
+    grafica('', 'kg', [rm ? { k: 'rm', c: '#4FA3E0', n: '1RM estimado' } : { k: 'kg', c: '#FFDE59', n: 'Peso máximo' }], 1, { P: P, xl: xl, tip: tip, sin: true }) +
+    '<p class="muted" style="font-size:12px;margin:8px 2px 0">' + P.length + (P.length === 1 ? ' semana' : ' semanas') + ' con este ejercicio. ' +
+    (rm ? 'La fuerza estimada calcula cuánto podrías levantar a 1 repetición con tu mejor serie de la semana (fórmula de Epley).' : 'El peso más alto que levantaste cada semana, con sus repeticiones.') + '</p>';
 }
 
 function vCheckin(){
