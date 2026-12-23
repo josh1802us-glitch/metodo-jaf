@@ -732,9 +732,9 @@ function hecho(){
 
 /* ---------- Descanso ---------- */
 var T = { t: null, left: 0, total: 0 };
-function descanso(sec){ audioOn(); clearInterval(T.t); T.left = T.total = sec; T.fin = Date.now() + sec * 1000; T.aviso = 0; pintarDescanso();
+function descanso(sec){ audioOn(); pararAlarma(); clearInterval(T.t); T.left = T.total = sec; T.fin = Date.now() + sec * 1000; T.aviso = 0; pintarDescanso();
   T.t = setInterval(function(){ T.left = Math.round((T.fin - Date.now()) / 1000);
-    if (T.left <= 0) { clearInterval(T.t); T.t = null; pitido(true); vib([300, 150, 300]); quitarDescanso(); toast('¡A por la siguiente serie!'); }
+    if (T.left <= 0) { clearInterval(T.t); T.t = null; alarma(); vib([300, 150, 300, 150, 300]); quitarDescanso(); toast(sonidoOn() ? '¡A por la siguiente serie! · toca la pantalla para callar la alarma' : '¡A por la siguiente serie!', 4000); }
     else { if (T.left <= 3 && T.left !== T.aviso) { T.aviso = T.left; pitido(false); } pintarDescanso(); } }, 250); }
 /* Pitido al terminar el descanso (el iPhone no deja vibrar a una página web). Se genera con el navegador, sin archivos de sonido.
    El audio se "desbloquea" con un toque del usuario: por eso se activa al empezar el descanso. */
@@ -753,6 +753,28 @@ function pitido(fin){
       o.type = 'sine'; o.frequency.value = n[1];
       g.gain.setValueAtTime(0.0001, t + n[0]); g.gain.exponentialRampToValueAtTime(fin ? 0.9 : 0.5, t + n[0] + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + n[0] + d);
       o.connect(g); g.connect(AC.destination); o.start(t + n[0]); o.stop(t + n[0] + d + 0.05);
+    });
+  } catch (e) {}
+}
+// Alarma al terminar el descanso: "ti-ti-ti-ti" que se repite (como la alarma del iPhone) hasta 10 s o hasta tocar la pantalla
+var AL = { t: null, f: null };
+function alarma(){
+  pararAlarma(); if (!sonidoOn()) return;
+  var n = 0, tocar = function(){ patronAlarma(); if (++n >= 9) pararAlarma(); };
+  tocar(); AL.t = setInterval(tocar, 1100); AL.f = setTimeout(pararAlarma, 10000);
+  setTimeout(function(){ document.addEventListener('pointerdown', pararAlarma, { once: true }); }, 300);
+}
+function pararAlarma(){ clearInterval(AL.t); clearTimeout(AL.f); AL.t = AL.f = null; }
+function patronAlarma(){
+  try {
+    audioOn(); if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'transient'; } catch (e) {}
+    var t = AC.currentTime + 0.02;
+    [0, 0.13, 0.26, 0.39].forEach(function(d, k){
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'square'; o.frequency.value = k % 2 ? 1318 : 1046;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.35, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.1);
+      o.connect(g); g.connect(AC.destination); o.start(t + d); o.stop(t + d + 0.12);
     });
   } catch (e) {}
 }
