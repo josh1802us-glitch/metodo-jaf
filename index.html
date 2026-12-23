@@ -600,6 +600,7 @@ function vEj(){
   h += '<div class="pad"><div class="row" style="margin-bottom:12px">' +
     (e.video ? '<a href="' + esc(e.video) + '" target="_blank" rel="noopener" aria-label="Ver video" class="ibtn" style="width:56px;height:56px;border-radius:28px;background:var(--az);border:3px solid var(--am);color:var(--am)">' + ICONS.play + '</a>' : '') +
     '<div class="grow"><div style="font-weight:800;font-size:17px;line-height:1.25">' + esc(e.nombre) + '</div>' + (e.grupo ? '<span class="tag y">' + e.grupo.tipo + ' · ' + (e.grupo.pos + 1) + '</span>' : '') + '</div></div>';
+  h += selectorGrupo(d, E.i);
   if (e.grabar) h += '<a href="' + wa('Video de ' + e.nombre) + '" onclick="return waClick(this.dataset.t)" data-t="' + esc('Video de ' + e.nombre) + '" target="_blank" rel="noopener" class="ex" style="background:var(--ro);border-color:var(--ro);text-decoration:none"><div class="grow"><b style="font-size:14px">Graba tu última serie</b><div style="font-size:12px;opacity:.9">Tu coach quiere ver tu técnica · mándala por WhatsApp</div></div>›</a>';
   if (e.anot && !/^(BI|TRI)$/i.test(e.anot)) h += '<div class="card" style="font-size:13px;margin-bottom:10px"><b style="color:var(--am);font-size:11px;letter-spacing:1px">NOTA DE TU COACH</b><br>' + esc(e.anot) + '</div>';
   h += '<div style="text-align:right;margin:-4px 0 8px"><button onclick="descanso(descEj())" style="background:var(--az);color:#fff;border:1px solid #4a6a99;border-radius:16px;height:32px;padding:0 12px;font-weight:800;font-size:12px">⏱ DESCANSO ' + mmss(e.pausa || DESC) + '</button></div>';
@@ -634,8 +635,42 @@ function vEj(){
     '<div class="scale" style="grid-template-columns:repeat(6,1fr);margin-top:12px">' + [5,6,7,8,9,10].map(function(v){
       var on = v === E.rpe; return '<button style="' + (on ? 'background:' + RPE[v].c + ';border-color:#fff;color:' + (v >= 9 ? '#fff' : '#000') : (v === pautaRpe ? 'border:2px dashed var(--am);color:var(--am)' : '')) + '" onclick="E.rpe=' + v + ';render()">' + v + '</button>'; }).join('') + '</div>' +
     '<div class="muted" style="text-align:center;margin:8px 0 12px">' + (E.rpe === pautaRpe ? 'Tu coach pautó RPE ' + pautaRpe + ' · cámbialo si fue distinto' : 'Pautado: RPE ' + pautaRpe + ' · has marcado RPE ' + E.rpe) + '</div>' +
-    '<button class="btn" onclick="hecho()">GUARDAR EJERCICIO</button></div>';
+    '<button class="btn" onclick="hecho()">' + textoGuardar(d, E.i) + '</button></div>';
   return h;
+}
+/* ---------- Biseries / triseries: saltar entre los ejercicios del grupo sin salir ---------- */
+function grupoDe(d, i){
+  var e = d.ejercicios[i]; if (!e || !e.grupo) return [];
+  var out = []; d.ejercicios.forEach(function(x, j){ if (x.grupo && x.grupo.id === e.grupo.id) out.push(j); }); return out;
+}
+function pendienteEj(x){ return x.series.findIndex(function(z){ return !z.hecho; }); }
+// El siguiente del grupo (en orden circular) que aún tiene series por hacer; -1 si el grupo está completo
+function siguienteGrupo(d, i){
+  var g = grupoDe(d, i), k = g.indexOf(i);
+  for (var t = 1; t < g.length; t++) { var j = g[(k + t) % g.length]; if (pendienteEj(d.ejercicios[j]) >= 0) return j; }
+  return -1;
+}
+function selectorGrupo(d, i){
+  var g = grupoDe(d, i); if (g.length < 2) return '';
+  return '<div class="muted" style="font-size:11px;font-weight:800;letter-spacing:1px;margin:-2px 0 6px">' + d.ejercicios[i].grupo.tipo + ' · SIN DESCANSO ENTRE EJERCICIOS</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(' + g.length + ',1fr);gap:6px;margin-bottom:12px">' + g.map(function(j, k){
+      var x = d.ejercicios[j], on = j === i, hechas = x.series.filter(function(z){ return z.hecho; }).length, fin = hechas === x.series.length;
+      return '<button onclick="irGrupo(' + j + ')" style="text-align:left;border-radius:14px;padding:8px 10px;border:2px solid ' + (on ? 'var(--am)' : 'var(--bd)') + ';background:' + (on ? 'var(--am)' : 'var(--c1)') + ';color:' + (on ? '#000' : '#fff') + '">' +
+        '<div style="font-size:11px;font-weight:800">' + String.fromCharCode(65 + k) + (fin ? ' · ✓' : ' · ' + hechas + '/' + x.series.length) + '</div>' +
+        '<div style="font-size:12px;font-weight:700;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">' + esc(nomCorto(x.nombre)) + '</div></button>';
+    }).join('') + '</div>';
+}
+function irGrupo(j){
+  if (j === E.i) return;
+  guardarBorrador();
+  var d = S.d.semana.dias.find(function(x){ return x.n === E.dia; }), x = d.ejercicios[j], p = pendienteEj(x);
+  E.i = j; E.s = p < 0 ? 0 : p; E.rpe = null;
+  var b = ls(claveBorr(j)) || {}; Object.keys(b).forEach(function(k){ if (!E.draft[k]) E.draft[k] = b[k]; });
+  render(); arriba();
+}
+function textoGuardar(d, i){
+  var sig = grupoDe(d, i).length ? siguienteGrupo(d, i) : -1;
+  return sig >= 0 ? 'GUARDAR Y SEGUIR CON ' + esc(nomCorto(d.ejercicios[sig].nombre)).toUpperCase() : 'GUARDAR EJERCICIO';
 }
 // Lo escrito y sin guardar se conserva en el teléfono aunque se cierre la app
 function claveBorr(i){ return 'bd_' + (S.d.semana.sid || '') + S.d.semana.hoja + '_' + E.dia + '_' + i; }
@@ -671,6 +706,19 @@ function hecho(){
   E.rs = null; persistir(E.i);
   if (!n && falta >= 0) { toast('Escribe las repeticiones'); var x = $('reps'); if (x) x.focus(); return; }
   ls('datos', S.d); vib(30);
+  if (e.grupo) {
+    var sg = siguienteGrupo(d, E.i), g = grupoDe(d, E.i);
+    if (sg >= 0) {
+      var vuelta = g.indexOf(sg) <= g.indexOf(E.i);   // vuelve al primero del grupo: terminó la ronda → descanso
+      var pDesc = descEj();
+      E.i = sg; E.s = Math.max(0, pendienteEj(d.ejercicios[sg])); E.rpe = null;
+      var bd = ls(claveBorr(sg)) || {}; Object.keys(bd).forEach(function(k){ if (!E.draft[k]) E.draft[k] = bd[k]; });
+      toast('✓ Guardado · ahora ' + nomCorto(d.ejercicios[sg].nombre) + ', serie ' + d.ejercicios[sg].series[E.s].n);
+      render(); arriba();
+      if (vuelta) descanso(pDesc);
+      return;
+    }
+  }
   if (falta >= 0) { toast('✓ Guardado · te falta la serie ' + e.series[falta].n); E.s = falta; E.rpe = null; return render(); }
   // Ejercicio completo: pasa solo al siguiente que tenga series pendientes
   var pend = function(j){ return d.ejercicios[j].series.some(function(z){ return !z.hecho; }); }, sig = -1, j;
