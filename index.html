@@ -732,8 +732,31 @@ function hecho(){
 
 /* ---------- Descanso ---------- */
 var T = { t: null, left: 0, total: 0 };
-function descanso(sec){ clearInterval(T.t); T.left = T.total = sec; T.fin = Date.now() + sec * 1000; pintarDescanso();
-  T.t = setInterval(function(){ T.left = Math.round((T.fin - Date.now()) / 1000); if (T.left <= 0) { clearInterval(T.t); T.t = null; vib([300, 150, 300]); quitarDescanso(); toast('¡A por la siguiente serie!'); } else pintarDescanso(); }, 500); }
+function descanso(sec){ audioOn(); clearInterval(T.t); T.left = T.total = sec; T.fin = Date.now() + sec * 1000; T.aviso = 0; pintarDescanso();
+  T.t = setInterval(function(){ T.left = Math.round((T.fin - Date.now()) / 1000);
+    if (T.left <= 0) { clearInterval(T.t); T.t = null; pitido(true); vib([300, 150, 300]); quitarDescanso(); toast('¡A por la siguiente serie!'); }
+    else { if (T.left <= 3 && T.left !== T.aviso) { T.aviso = T.left; pitido(false); } pintarDescanso(); } }, 250); }
+/* Pitido al terminar el descanso (el iPhone no deja vibrar a una página web). Se genera con el navegador, sin archivos de sonido.
+   El audio se "desbloquea" con un toque del usuario: por eso se activa al empezar el descanso. */
+var AC = null;
+function audioOn(){ try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {} }
+document.addEventListener('touchend', audioOn, { passive: true }); document.addEventListener('click', audioOn);
+function sonidoOn(){ return ls('sonido') !== 'no'; }
+function pitido(fin){
+  if (!sonidoOn()) return;
+  try {
+    audioOn(); if (!AC) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'transient'; } catch (e) {}
+    var t = AC.currentTime + 0.02, notas = fin ? [[0, 880], [0.3, 880], [0.6, 1320]] : [[0, 660]];
+    notas.forEach(function(n){
+      var o = AC.createOscillator(), g = AC.createGain(), d = fin && n[0] === 0.6 ? 0.45 : 0.18;
+      o.type = 'sine'; o.frequency.value = n[1];
+      g.gain.setValueAtTime(0.0001, t + n[0]); g.gain.exponentialRampToValueAtTime(fin ? 0.9 : 0.5, t + n[0] + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + n[0] + d);
+      o.connect(g); g.connect(AC.destination); o.start(t + n[0]); o.stop(t + n[0] + d + 0.05);
+    });
+  } catch (e) {}
+}
+function toggleSonido(){ ls('sonido', sonidoOn() ? 'no' : 'si'); if (sonidoOn()) pitido(false); pintarDescanso(); }
 function quitarDescanso(){ $('ovl').innerHTML = ''; document.body.classList.remove('contmr'); }
 function ajustar(x){ T.left = Math.max(1, T.left + x); T.fin = Date.now() + T.left * 1000; T.total = Math.max(T.total, T.left); pintarDescanso(); }
 function saltar(){ clearInterval(T.t); T.t = null; quitarDescanso(); }
@@ -743,6 +766,7 @@ function pintarDescanso(){
   var m = Math.floor(T.left / 60), s = T.left % 60, b = 'background:none;border:1px solid #4a6a99;color:#fff;border-radius:12px;height:38px;width:46px;font-weight:800;font-size:13px';
   $('ovl').innerHTML = '<div class="tmr"><div class="row" style="gap:8px;align-items:center">' +
     '<div class="grow"><div style="font-size:10px;font-weight:800;letter-spacing:1.5px;color:var(--am)">DESCANSO · SUGERIDO ' + mmss(T.total) + '</div><div style="font-family:Anton;font-size:28px;line-height:1">' + m + ':' + (s < 10 ? '0' : '') + s + '</div></div>' +
+    '<button style="' + b + ';width:38px" aria-label="Sonido" onclick="toggleSonido()">' + (sonidoOn() ? '🔔' : '🔕') + '</button>' +
     '<button style="' + b + '" onclick="ajustar(-15)">−15</button><button style="' + b + '" onclick="ajustar(15)">+15</button>' +
     '<button class="btn y" style="width:auto;height:38px;padding:0 12px;font-size:12px;flex-shrink:0" onclick="saltar()">Empezar ya</button></div>' +
     '<div class="bar" style="margin:6px 0 0;height:4px"><i style="width:' + Math.round(T.left / T.total * 100) + '%"></i></div></div>';
