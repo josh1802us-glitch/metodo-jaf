@@ -537,7 +537,7 @@ function vEntreno(){
     if (e.grupo && e.grupo.pos === 0) {
       var tam = e.grupo.tipo === 'TRISERIE' ? 3 : 2, g = '';
       for (var j = 0; j < tam && i + j < list.length; j++) g += exBtn(d, i + j);
-      h += '<div class="grp"><div class="muted">' + e.grupo.tipo + ' · sin descanso entre ejercicios</div>' + g + '</div>';
+      h += '<div class="grp"><div class="muted">' + e.grupo.tipo + ' · ' + textoDescGrupo(d, i) + '</div>' + g + '</div>';
       i += tam;
     } else { h += exBtn(d, i); i++; }
   }
@@ -652,7 +652,7 @@ function siguienteGrupo(d, i){
 }
 function selectorGrupo(d, i){
   var g = grupoDe(d, i); if (g.length < 2) return '';
-  return '<div class="muted" style="font-size:11px;font-weight:800;letter-spacing:1px;margin:-2px 0 6px">' + d.ejercicios[i].grupo.tipo + ' · SIN DESCANSO ENTRE EJERCICIOS</div>' +
+  return '<div class="muted" style="font-size:11px;font-weight:800;letter-spacing:1px;margin:-2px 0 6px">' + d.ejercicios[i].grupo.tipo + ' · ' + textoDescGrupo(d, i).toUpperCase() + '</div>' +
     '<div style="display:grid;grid-template-columns:repeat(' + g.length + ',1fr);gap:6px;margin-bottom:12px">' + g.map(function(j, k){
       var x = d.ejercicios[j], on = j === i, hechas = x.series.filter(function(z){ return z.hecho; }).length, fin = hechas === x.series.length;
       return '<button onclick="irGrupo(' + j + ')" style="text-align:left;border-radius:14px;padding:8px 10px;border:2px solid ' + (on ? 'var(--am)' : 'var(--bd)') + ';background:' + (on ? 'var(--am)' : 'var(--c1)') + ';color:' + (on ? '#000' : '#fff') + '">' +
@@ -684,6 +684,14 @@ function guardarBorrador(){
   E.draft[k] = b; persistir(E.ri);
 }
 var DESC = 120; // descanso por defecto; si el coach puso PAUSA en Programación, se usa esa
+// Biseries/triseries: tras cada ejercicio se descansa su PAUSA pautada (lo normal: 30 s en los primeros y 1:00-1:10 en el último,
+// que cierra la vuelta). Si la PAUSA está vacía: 30 s entre ejercicios y 1:10 al terminar la vuelta.
+var DESC_GRUPO = 30, DESC_VUELTA = 70;
+function textoDescGrupo(d, i){
+  var g = grupoDe(d, i); if (!g.length) return '';
+  var ent = d.ejercicios[g[0]].pausa || DESC_GRUPO, vue = d.ejercicios[g[g.length - 1]].pausa || DESC_VUELTA;
+  return 'descanso ' + mmss(ent) + ' entre ejercicios · ' + mmss(vue) + ' al terminar la vuelta';
+}
 function descEj(){ var d = S.d.semana.dias.find(function(x){ return x.n === E.dia; }), e = d && d.ejercicios[E.i]; return (e && e.pausa) || DESC; }
 function mmss(t){ return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
 function cambiarSerie(k, campo){ guardarBorrador();
@@ -709,13 +717,13 @@ function hecho(){
   if (e.grupo) {
     var sg = siguienteGrupo(d, E.i), g = grupoDe(d, E.i);
     if (sg >= 0) {
-      var vuelta = g.indexOf(sg) <= g.indexOf(E.i);   // vuelve al primero del grupo: terminó la ronda → descanso
-      var pDesc = descEj();
+      var vuelta = g.indexOf(sg) <= g.indexOf(E.i);   // vuelve al primero del grupo: terminó la vuelta → descanso largo
+      var pDesc = e.pausa || (vuelta ? DESC_VUELTA : DESC_GRUPO);   // la PAUSA pautada del ejercicio que acaba de hacer
       E.i = sg; E.s = Math.max(0, pendienteEj(d.ejercicios[sg])); E.rpe = null;
       var bd = ls(claveBorr(sg)) || {}; Object.keys(bd).forEach(function(k){ if (!E.draft[k]) E.draft[k] = bd[k]; });
       toast('✓ Guardado · ahora ' + nomCorto(d.ejercicios[sg].nombre) + ', serie ' + d.ejercicios[sg].series[E.s].n);
       render(); arriba();
-      if (vuelta) descanso(pDesc);
+      descanso(pDesc);
       return;
     }
   }
