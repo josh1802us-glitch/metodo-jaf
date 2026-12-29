@@ -307,7 +307,7 @@ function vInicio(){
     '<div class="bar" style="background:rgba(0,0,0,.15);margin-top:10px"><i style="background:#000;width:' + (s.dias.length ? Math.round(hechos / s.dias.length * 100) : 0) + '%"></i></div>' +
     '<div style="font-size:13px;font-weight:600;margin-top:8px">' + hechos + ' de ' + s.dias.length + ' entrenos completados</div></div>';
   var pend = '';
-  if (d.medidas && !d.medidas.hecha) pend += '<button class="ex" onclick="abrirMedidas()" style="border-color:var(--am)"><div class="ic" style="background:var(--am);border-color:var(--am);color:#000">' + ICONS.cam.replace(/12/g, '20') + '</div><div class="grow"><div class="nm">Fotos y medidas</div><div class="muted">' + (s.eval ? 'Toma inicial' : 'Toca esta semana') + ' · ' + (S.d.config.subirFotos ? 'fotos desde la app' : 'fotos por WhatsApp') + ' y tus perímetros</div></div>›</button>';
+  var faltanF = d.medidas && S.d.config.subirFotos ? Math.max(0, 4 - (d.medidas.fotos || []).length) : 0; if (d.medidas && (!d.medidas.hecha || faltanF > 0)) pend += '<button class="ex" onclick="abrirMedidas()" style="border-color:var(--am)"><div class="ic" style="background:var(--am);border-color:var(--am);color:#000">' + ICONS.cam.replace(/12/g, '20') + '</div><div class="grow"><div class="nm">Fotos y medidas</div><div class="muted">' + (d.medidas.hecha ? '✓ Medidas enviadas · ' + (faltanF === 1 ? 'te falta 1 foto' : 'te faltan ' + faltanF + ' fotos') : (s.eval ? 'Toma inicial' : 'Toca esta semana') + ' · ' + (S.d.config.subirFotos ? 'fotos desde la app' : 'fotos por WhatsApp') + ' y tus perímetros') + '</div></div>›</button>';
   if (s.loom) pend += item(s.loom, 'Revisión de tu técnica', 'Video de Josh · Semana ' + s.n, '#002F6C', ICONS.play, true);
   if (!s.eval && s.n && !d.checkinHecho) pend += '<button class="ex" onclick="go(\'progreso\',{ci:true})"><div class="ic" style="border-color:var(--az);background:var(--az);color:#fff">✓</div><div class="grow"><div class="nm">Seguimiento semanal</div><div class="muted">12 preguntas · 2 minutos</div></div></button>';
   if (pend) h += '<div class="lbl">PENDIENTE</div>' + pend;
@@ -345,7 +345,7 @@ function vBienvenida(){
 function qInit(){
   if (S.Q) return S.Q;
   var r = {}; (S.d.cuestionario || []).forEach(function(sec, i){ sec.p.forEach(function(p){ r[i + '|' + p.c] = p.t === 'tabla' ? (Array.isArray(p.v) ? p.v : []) : (p.v || ''); }); });
-  S.Q = { sec: ls('q_sec') || 0, r: r }; if (S.Q.sec >= (S.d.cuestionario || []).length) S.Q.sec = 0;
+  cola().forEach(function(op){ if (op.tipo === 'cuestionario' && op.r) Object.keys(op.r).forEach(function(c){ var v = op.r[c], k = op.seccion + '|' + c; if ((k in r) && v !== '' && v != null && !(Array.isArray(v) && !v.length)) r[k] = v; }); }); var b = ls('q_borr') || {}; Object.keys(b).forEach(function(k){ if (k in r) r[k] = b[k]; }); S.Q = { sec: ls('q_sec') || 0, r: r }; if (S.Q.sec >= (S.d.cuestionario || []).length) S.Q.sec = 0;
   return S.Q;
 }
 function qLeer(){
@@ -356,12 +356,12 @@ function qLeer(){
     if (!m[i]) m[i] = []; m[i][j] = x.value;
   });
 }
-function qSet(k, v){ qLeer(); S.Q.r[k] = S.Q.r[k] === v ? '' : v; render(); }
+function qSet(k, v){ qLeer(); S.Q.r[k] = S.Q.r[k] === v ? '' : v; ls('q_borr', S.Q.r); render(); } function qGuardar(){ if (!S.Q) return; qLeer(); ls('q_borr', S.Q.r); } function qEnviarParcial(){ if (!S.Q || !S.d || !S.d.nuevo || S.obFin || S.ob !== 'cues') return; qGuardar(); var C = S.d.cuestionario || [], sec = S.Q.sec, r = {}; if (!C[sec]) return; C[sec].p.forEach(function(p){ r[p.c] = S.Q.r[sec + '|' + p.c] || ''; }); var h = JSON.stringify(r); if (h === S.Q['env' + sec]) return; S.Q['env' + sec] = h; encolar({ tipo: 'cuestionario', seccion: sec, r: r, final: false }); } var qT; document.addEventListener('input', function(e){ var t = e.target; if (!t || !t.getAttribute) return; if (S.Q && (t.hasAttribute('data-qc') || t.hasAttribute('data-qt'))) { clearTimeout(qT); qT = setTimeout(qGuardar, 400); } if (S.view === vMedidas && /^m\d+$/.test(t.id) && S.d && S.d.medidas) { var b = ls('m_borr') || {}; b[S.d.medidas.col + '|' + t.id.slice(1)] = t.value; ls('m_borr', b); } }); document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') qEnviarParcial(); }); window.addEventListener('pagehide', qEnviarParcial);
 function vCuestionario(){
-  var Q = qInit(), C = S.d.cuestionario || [], sec = C[Q.sec], last = Q.sec === C.length - 1, grupo = '';
+  if (S.Q && document.querySelector('[data-qc],[data-qt]')) qLeer(); var Q = qInit(), C = S.d.cuestionario || [], sec = C[Q.sec], last = Q.sec === C.length - 1, grupo = '';
   var h = '<div class="top"><button class="ibtn" aria-label="Volver" onclick="qPaso(-1)">' + ICONS.back + '</button><span class="muted" style="font-weight:700">CUESTIONARIO INICIAL</span><span style="width:44px"></span></div><div class="pad">';
   h += '<div class="row" style="gap:4px">' + C.map(function(x, i){ return '<div class="grow" style="height:5px;border-radius:3px;background:' + (i <= Q.sec ? 'var(--am)' : '#333') + '"></div>'; }).join('') + '</div>';
-  h += '<div class="muted" style="margin-top:10px">PASO ' + (Q.sec + 1) + ' DE ' + C.length + '</div><h1 style="font-size:30px;margin:2px 0 6px">' + esc(sec.titulo.toUpperCase()) + '</h1>';
+  h += '<div class="muted" style="margin-top:10px">PASO ' + (Q.sec + 1) + ' DE ' + C.length + '</div><h1 style="font-size:30px;margin:2px 0 6px">' + esc(sec.titulo.toUpperCase()) + '</h1><div class="muted" style="font-size:12px;margin:-2px 0 8px">✓ Tus respuestas se guardan solas: puedes salir y seguir después.</div>';
   sec.p.forEach(function(p){
     var k = Q.sec + '|' + p.c, v = Q.r[k] || '';
     if (p.t === 'si') {
@@ -394,10 +394,10 @@ function vCuestionario(){
 function qPaso(dir){
   qLeer();
   var Q = S.Q, C = S.d.cuestionario, last = Q.sec === C.length - 1;
-  if (dir < 0) { if (Q.sec === 0) { S.ob = 'bienv'; } else Q.sec--; ls('q_sec', Q.sec); render(); return arriba(); }
+  ls('q_borr', Q.r); if (dir < 0) { if (Q.sec === 0) { S.ob = 'bienv'; } else Q.sec--; ls('q_sec', Q.sec); render(); return arriba(); }
   var r = {}; C[Q.sec].p.forEach(function(p){ r[p.c] = Q.r[Q.sec + '|' + p.c] || ''; });
-  encolar({ tipo: 'cuestionario', seccion: Q.sec, r: r, final: last });
-  if (last) { S.obFin = true; if (!S.d.demo) S.d.nuevo = false; ls('q_sec', null); ls('datos', S.d); S.view = vListo; render(); return arriba(); }
+  Q['env' + Q.sec] = JSON.stringify(r); encolar({ tipo: 'cuestionario', seccion: Q.sec, r: r, final: last });
+  if (last) { ls('q_borr', null); S.obFin = true; if (!S.d.demo) S.d.nuevo = false; ls('q_sec', null); ls('datos', S.d); S.view = vListo; render(); return arriba(); }
   Q.sec++; ls('q_sec', Q.sec); toast('✓ Guardado'); render(); arriba();
 }
 function vListo(){
@@ -416,12 +416,12 @@ function vMedidas(){
   var m = S.d.medidas, s = S.d.semana;
   if (!m) { S.view = null; return render(); }
   var h = '<div class="top"><button class="ibtn" aria-label="Volver" onclick="S.view=null;render()">' + ICONS.back + '</button><span class="muted" style="font-weight:700">' + esc(m.semana) + '</span><span style="width:44px"></span></div><div class="pad">';
-  h += '<h1 style="font-size:30px">FOTOS Y MEDIDAS</h1>';
+  h += '<h1 style="font-size:30px">FOTOS Y MEDIDAS</h1>' + (m.hecha ? '<div class="card" style="font-size:13px;margin-top:8px;border:1px solid var(--ok)">✓ Tus medidas ya están enviadas. Puedes subir o cambiar tus fotos cuando quieras.</div>' : '');
   h += '<div class="lbl">1 · TUS FOTOS</div><div class="card" style="font-size:13px;line-height:1.6">Frente, perfil izquierdo, perfil derecho y espalda.<br><b style="color:var(--am)">Misma luz · misma distancia · misma pose · sin bombeo · fondo neutro.</b>' + (s.eval ? '<br>En ropa interior o bañador, a ser posible en ayunas.' : '') + '</div>' +
     (S.d.config.subirFotos ? fotosSubir(m) : '<a class="btn" href="' + wa('Mis fotos · ' + bonito(m.semana)) + '" onclick="return waClick(this.dataset.t)" data-t="' + esc('Mis fotos · ' + bonito(m.semana)) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;background:#25D366;color:#000">ENVIAR MIS FOTOS POR WHATSAPP</a>');
   h += '<div class="lbl">2 · TUS PERÍMETROS (CM)</div><div class="muted" style="margin:-4px 0 8px">Mídete en ayunas, con la cinta sin apretar. Deja en blanco lo que no puedas medir.</div>';
   m.campos.forEach(function(c){
-    h += '<div class="row" style="padding:6px 0;border-bottom:1px solid #1f1f1f"><div class="grow" style="font-size:14px">' + esc(bonito(c.nombre)) + '</div><input class="in" id="m' + c.fila + '" inputmode="decimal" placeholder="cm" value="' + esc(c.valor) + '" style="width:96px;height:44px;font-size:17px"></div>';
+    h += '<div class="row" style="padding:6px 0;border-bottom:1px solid #1f1f1f"><div class="grow" style="font-size:14px">' + esc(bonito(c.nombre)) + '</div><input class="in" id="m' + c.fila + '" inputmode="decimal" placeholder="cm" value="' + esc(c.valor || ((ls('m_borr') || {})[m.col + '|' + c.fila] || '')) + '" style="width:96px;height:44px;font-size:17px"></div>';
   });
   h += '<button class="btn" style="margin-top:18px" onclick="guardarMedidas()">GUARDAR MEDIDAS</button><div style="height:30px"></div></div>';
   return h;
@@ -486,8 +486,8 @@ function guardarMedidas(){
   var m = S.d.medidas, s = S.d.semana, vals = [];
   m.campos.forEach(function(c){ var v = $('m' + c.fila).value.trim(); if (v) { vals.push({ fila: c.fila, valor: v }); c.valor = v; } });
   if (!vals.length) return toast('Escribe al menos una medida');
-  encolar({ tipo: 'medidas', semana: s.eval ? 'EVAL' : String(s.n), col: m.col, valores: vals });
-  m.hecha = true; ls('datos', S.d); toast('✓ Medidas enviadas a tu coach'); S.view = null; go('inicio');
+  encolar({ tipo: 'medidas', semana: s.eval ? 'EVAL' : String(s.n), col: m.col, valores: vals }); ls('m_borr', null);
+  m.hecha = true; ls('datos', S.d); if (S.d.config.subirFotos && (m.fotos || []).length < 4) { toast('✓ Medidas guardadas. Ahora sube tus fotos'); render(); return arriba(); } toast('✓ Medidas enviadas a tu coach'); S.view = null; go('inicio');
 }
 
 /* ---------- Entreno ---------- */
